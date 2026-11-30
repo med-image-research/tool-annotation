@@ -537,8 +537,14 @@ export function XrayCanvas({
                   const isSelected =
                     selectedBox?.findingId === f.id && selectedBox?.boxIndex === bIdx;
                   const nearTop = b[1] < 0.055;
-                  const labelText =
+                  const score = f.boxScores?.[bIdx];
+                  const scoreSuffix =
+                    score !== null && score !== undefined
+                      ? ` · ${Math.round(score * 100)}%`
+                      : '';
+                  const baseLabel =
                     f.boxes.length > 1 ? `${f.rfLabel} · ${bIdx + 1}` : f.rfLabel;
+                  const labelText = `${baseLabel}${scoreSuffix}`;
 
                   return (
                     <div

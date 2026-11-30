@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Be_Vietnam_Pro, JetBrains_Mono } from 'next/font/google';
+import { QueryProvider } from '@/components/QueryProvider';
 import './globals.css';
 
 const beVietnamPro = Be_Vietnam_Pro({
@@ -30,7 +31,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
       suppressHydrationWarning
     >
       <body className="h-full overflow-hidden bg-[var(--bg-app)] text-[var(--text-primary)] font-sans selection:bg-sky-500/25">
-        {children}
+        <QueryProvider>{children}</QueryProvider>
       </body>
     </html>
   );

@@ -7,10 +7,6 @@ export interface FindingColor {
   badgeText: string;
 }
 
-/**
- * High-contrast, colorblind-conscious clinical palette tuned for both
- * monochrome X-ray overlays and light/dark workstation panels.
- */
 export const FINDING_PALETTE: FindingColor[] = [
   {
     name: 'Cyan',

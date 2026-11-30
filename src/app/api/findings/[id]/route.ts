@@ -1,4 +1,5 @@
 import type { NextRequest } from 'next/server';
+import { getSessionUser } from '@/lib/auth';
 import { updateFinding } from '@/lib/db';
 import type { BoundingBox, VerificationStatus } from '@/lib/types';
 
@@ -10,8 +11,13 @@ export async function PATCH(
     const { id } = await ctx.params;
     const body = (await req.json()) as {
       boxes?: BoundingBox[];
+      boxScores?: (number | null)[];
+      findingText?: string;
+      abnormalityTag?: string;
       verificationStatus?: VerificationStatus;
       doctorNote?: string;
+      reviewDecision?: 'approved' | 'rejected';
+      isFinalResolution?: boolean;
     };
 
     if (
@@ -30,17 +36,39 @@ export async function PATCH(
       return Response.json({ error: 'doctorNote must be a string' }, { status: 400 });
     }
 
-    const updated = await updateFinding(id, {
-      boxes: body.boxes,
-      verificationStatus: body.verificationStatus,
-      doctorNote: body.doctorNote,
-    });
+    if (body.findingText !== undefined && typeof body.findingText !== 'string') {
+      return Response.json({ error: 'findingText must be a string' }, { status: 400 });
+    }
 
-    if (!updated) {
+    if (
+      body.reviewDecision !== undefined &&
+      body.reviewDecision !== 'approved' &&
+      body.reviewDecision !== 'rejected'
+    ) {
+      return Response.json({ error: 'Invalid reviewDecision' }, { status: 400 });
+    }
+
+    const user = await getSessionUser();
+    const result = await updateFinding(
+      decodeURIComponent(id),
+      {
+        boxes: body.boxes,
+        boxScores: body.boxScores,
+        findingText: body.findingText,
+        abnormalityTag: body.abnormalityTag,
+        verificationStatus: body.verificationStatus,
+        doctorNote: body.doctorNote,
+        reviewDecision: body.reviewDecision,
+        isFinalResolution: body.isFinalResolution,
+      },
+      user
+    );
+
+    if (!result) {
       return Response.json({ error: 'Finding not found' }, { status: 404 });
     }
 
-    return Response.json({ finding: updated });
+    return Response.json(result);
   } catch (err) {
     console.error('Failed to update finding:', err);
     return Response.json({ error: 'Failed to update finding' }, { status: 500 });

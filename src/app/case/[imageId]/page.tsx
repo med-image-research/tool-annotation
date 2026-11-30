@@ -1,8 +1,10 @@
 import { Suspense } from 'react';
+import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { Workstation } from '@/components/Workstation';
 import { WorkstationLoading } from '@/components/WorkstationLoading';
-import { getDatasetPayload } from '@/lib/db';
+import { getSessionUser } from '@/lib/auth';
+import { DEFAULT_CASES_PAGE_SIZE, getCaseDetail, listCases } from '@/lib/db';
 
 async function CaseLoader({
   params,
@@ -10,11 +12,24 @@ async function CaseLoader({
   params: Promise<{ imageId: string }>;
 }) {
   await connection();
-  const [{ imageId }, initialData] = await Promise.all([params, getDatasetPayload()]);
+  const initialUser = await getSessionUser();
+  if (!initialUser) {
+    redirect('/login');
+  }
+
+  const [{ imageId }, initialPage] = await Promise.all([
+    params,
+    listCases({ page: 1, limit: DEFAULT_CASES_PAGE_SIZE }),
+  ]);
+  const decodedId = decodeURIComponent(imageId);
+  const targetId = decodedId || initialPage.cases[0]?.imageId || null;
+  const initialCase = targetId ? await getCaseDetail(targetId) : null;
+
   return (
     <Workstation
-      initialData={initialData}
-      initialImageId={decodeURIComponent(imageId)}
+      initialPage={initialPage}
+      initialCase={initialCase}
+      initialUser={initialUser}
     />
   );
 }

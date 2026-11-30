@@ -1,10 +1,40 @@
+import type { NextRequest } from 'next/server';
 import { connection } from 'next/server';
-import { getDatasetPayload } from '@/lib/db';
+import { DEFAULT_CASES_PAGE_SIZE, listCases } from '@/lib/db';
+import type { CaseFilter, SplitFilter } from '@/lib/types';
 
-export async function GET() {
+const VALID_FILTERS = new Set<CaseFilter>([
+  'all',
+  'pending',
+  'abnormal',
+  'has_boxes',
+  'manual',
+  'conflict',
+  'verified',
+]);
+
+const VALID_SPLITS = new Set<SplitFilter>(['all', 'train', 'val', 'test']);
+
+export async function GET(req: NextRequest) {
   await connection();
   try {
-    const payload = await getDatasetPayload();
+    const sp = req.nextUrl.searchParams;
+    const page = Number.parseInt(sp.get('page') ?? '1', 10) || 1;
+    const limit =
+      Number.parseInt(sp.get('limit') ?? String(DEFAULT_CASES_PAGE_SIZE), 10) ||
+      DEFAULT_CASES_PAGE_SIZE;
+    const rawFilter = (sp.get('filter') ?? 'all') as CaseFilter;
+    const rawSplit = (sp.get('split') ?? 'all') as SplitFilter;
+    const q = sp.get('q') ?? '';
+
+    const payload = await listCases({
+      page,
+      limit,
+      filter: VALID_FILTERS.has(rawFilter) ? rawFilter : 'all',
+      split: VALID_SPLITS.has(rawSplit) ? rawSplit : 'all',
+      q,
+    });
+
     return Response.json(payload, {
       headers: {
         'Cache-Control': 'no-store',
@@ -13,7 +43,7 @@ export async function GET() {
   } catch (err) {
     console.error('Failed to load cases:', err);
     return Response.json(
-      { error: 'Không thể tải dữ liệu bệnh án' },
+      { error: 'Không thể tải danh sách ca chụp' },
       { status: 500 }
     );
   }

@@ -101,3 +101,15 @@ input[type="range"].pacs-slider::-webkit-slider-thumb {
   border: 2px solid var(--bg-panel);
   cursor: pointer;
 }
+
+input::-ms-reveal,
+input::-ms-clear {
+  display: none;
+}
+
+input.password-no-native-toggle::-webkit-credentials-auto-fill-button {
+  visibility: hidden;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+}

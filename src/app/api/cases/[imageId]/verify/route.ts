@@ -1,4 +1,5 @@
 import type { NextRequest } from 'next/server';
+import { getSessionUser } from '@/lib/auth';
 import { verifyCaseFindings } from '@/lib/db';
 import type { VerificationStatus } from '@/lib/types';
 
@@ -14,8 +15,9 @@ export async function POST(
       return Response.json({ error: 'Invalid verificationStatus' }, { status: 400 });
     }
 
-    const updated = await verifyCaseFindings(imageId, status);
-    return Response.json({ findings: updated });
+    const user = await getSessionUser();
+    const result = await verifyCaseFindings(decodeURIComponent(imageId), status, user);
+    return Response.json(result);
   } catch (err) {
     console.error('Failed to verify case:', err);
     return Response.json({ error: 'Failed to update case verification' }, { status: 500 });

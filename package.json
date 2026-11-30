@@ -9,10 +9,14 @@
     "lint": "eslint",
     "sync:images": "node scripts/sync-csv-images.mjs",
     "upload:azure": "node scripts/upload-azure.mjs",
-    "db:sync": "node scripts/sync-csv-to-db.mjs"
+    "db:sync": "node scripts/sync-csv-to-db.mjs",
+    "db:import-colab": "node scripts/import-colab-results.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.1",
+    "@tanstack/react-query": "^5.108.4",
+    "@tanstack/react-virtual": "^3.14.30",
+    "drizzle-orm": "^0.45.4",
     "lucide-react": "^1.76.0",
     "next": "16.4.6",
     "react": "19.3.0",
@@ -23,6 +27,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "drizzle-kit": "^0.31.11",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "tailwindcss": "4.3.3",
