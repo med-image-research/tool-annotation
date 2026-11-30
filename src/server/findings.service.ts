@@ -4,7 +4,7 @@ import { getDb, hasDatabase } from '@/db';
 import { cases, findingReviews, referenceFindings, users } from '@/db/schema';
 import { mapAbnormalityTag } from '@/domain/abnormality';
 import { normalizeBox, normalizeBoxScore } from '@/domain/bbox';
-import { evaluateFindingConsensus } from '@/domain/consensus';
+import { evaluateFindingConsensus, isAdjudicatorUser, mergeFindingReview } from '@/domain/consensus';
 import type {
   AuthUser,
   BoundingBox,
@@ -89,7 +89,7 @@ export async function updateFinding(
   );
   const decision = patch.reviewDecision ?? 'approved';
   const isFinal = Boolean(
-    user && (patch.isFinalResolution || user.role === 'adjudicator' || user.reviewerSlot === 3)
+    user && (patch.isFinalResolution || isAdjudicatorUser(user))
   );
 
   if (shouldUpsertReview && user) {
@@ -109,14 +109,11 @@ export async function updateFinding(
       isFinalResolution: isFinal,
       updatedAt: nowIso,
     };
-    reviews = [...reviews.filter((r) => r.userId !== user.id), nextReview].sort(
-      (a, b) => (a.reviewerSlot ?? 99) - (b.reviewerSlot ?? 99)
-    );
-
-    const evaluated = evaluateFindingConsensus(reviews);
-    nextConsensus = evaluated.consensusStatus;
-    nextVerification = evaluated.verificationStatus;
-    nextFinalReviewerId = evaluated.finalReviewerId;
+    const merged = mergeFindingReview(reviews, nextReview);
+    reviews = merged.reviews;
+    nextConsensus = merged.consensusStatus;
+    nextVerification = merged.verificationStatus;
+    nextFinalReviewerId = merged.finalReviewerId;
     if (isFinal) resolvedByUserId = user.id;
   }
 
@@ -211,12 +208,11 @@ export async function verifyCaseFindings(
 
   if (user && currentFindings.length > 0) {
     const decision = verificationStatus === 'verified' ? 'approved' : 'rejected';
-    const isFinal = user.role === 'adjudicator' || user.reviewerSlot === 3;
+    const isFinal = isAdjudicatorUser(user);
 
     const byFinding = new Map<string, FindingReview[]>();
     for (const r of existingRevRows) {
       const mapped = mapReviewJoinRow(r);
-      if (mapped.userId === user.id) continue;
       const arr = byFinding.get(mapped.findingId) ?? [];
       arr.push(mapped);
       byFinding.set(mapped.findingId, arr);
@@ -239,10 +235,8 @@ export async function verifyCaseFindings(
         isFinalResolution: isFinal,
         updatedAt: nowIso,
       };
-      const merged = [...(byFinding.get(f.id) ?? []), nextRev].sort(
-        (a, b) => (a.reviewerSlot ?? 99) - (b.reviewerSlot ?? 99)
-      );
-      byFinding.set(f.id, merged);
+      const merged = mergeFindingReview(byFinding.get(f.id) ?? [], nextRev);
+      byFinding.set(f.id, merged.reviews);
 
       return {
         findingId: f.id,

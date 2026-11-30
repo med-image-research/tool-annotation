@@ -21,6 +21,7 @@ import {
   Undo2,
   UserCheck,
 } from 'lucide-react';
+import { isAdjudicatorUser } from '@/domain/consensus';
 import { formatCount } from '@/lib/format';
 import type { AuthUser, DatasetStats } from '@/lib/types';
 
@@ -190,7 +191,7 @@ export function WorkstationHeader({
               title="Đổi tài khoản bác sĩ"
               className="flex items-center gap-1.5 text-xs font-medium text-[var(--accent-text)]"
             >
-              {currentUser.role === 'adjudicator' || currentUser.reviewerSlot === 3 ? (
+              {isAdjudicatorUser(currentUser) ? (
                 <ShieldCheck className="w-3.5 h-3.5 text-amber-500" />
               ) : (
                 <UserCheck className="w-3.5 h-3.5" />

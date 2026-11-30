@@ -13,12 +13,13 @@ import {
 
 export function useCasesPageQuery(
   params: CasesQueryParams,
-  initialPage: CasesPagePayload
+  initialPage: CasesPagePayload,
+  initialFilter: CasesQueryParams['filter'] = 'all'
 ) {
   const isInitialQuery =
     params.page === initialPage.page &&
     params.limit === initialPage.limit &&
-    params.filter === 'all' &&
+    params.filter === initialFilter &&
     params.q === '';
 
   return useQuery({

@@ -20,6 +20,7 @@ import { EnhancePopover } from './canvas/EnhancePopover';
 
 interface CanvasToolbarProps {
   tool: CanvasTool;
+  canDraw: boolean;
   spacePressed: boolean;
   zoomPercent: number;
   showAllBoxes: boolean;
@@ -43,6 +44,7 @@ interface CanvasToolbarProps {
 
 export function CanvasToolbar({
   tool,
+  canDraw,
   spacePressed,
   zoomPercent,
   showAllBoxes,
@@ -86,10 +88,15 @@ export function CanvasToolbar({
 
         <button
           type="button"
+          disabled={!canDraw}
           onClick={() => onToolChange('draw')}
-          title="Vẽ BBox mới cho Finding đang chọn (Phím B)"
-          className={`px-2 py-1 rounded-md text-xs font-medium flex items-center gap-1 transition-colors border ${
-            tool === 'draw'
+          title={
+            canDraw
+              ? 'Vẽ BBox mới cho Finding đang chọn (Phím B)'
+              : 'Finding Bình thường không cần vẽ BBox, đổi nhãn sang Bất thường để vẽ'
+          }
+          className={`px-2 py-1 rounded-md text-xs font-medium flex items-center gap-1 transition-colors border disabled:opacity-35 disabled:pointer-events-none ${
+            tool === 'draw' && canDraw
               ? 'bg-amber-500/18 text-amber-700 dark:text-amber-300 border-amber-500/45'
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-transparent'
           }`}

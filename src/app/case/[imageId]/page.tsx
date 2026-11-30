@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { Workstation } from '@/components/Workstation';
 import { WorkstationLoading } from '@/components/WorkstationLoading';
+import { isAdjudicatorUser } from '@/domain/consensus';
 import { getSessionUser } from '@/server/auth.service';
 import {
   DEFAULT_CASES_PAGE_SIZE,
@@ -21,9 +22,11 @@ async function CaseLoader({
     redirect('/login');
   }
 
+  const initialFilter = isAdjudicatorUser(initialUser) ? 'conflict' : 'all';
+
   const [{ imageId }, initialPage] = await Promise.all([
     params,
-    listCases({ page: 1, limit: DEFAULT_CASES_PAGE_SIZE }),
+    listCases({ page: 1, limit: DEFAULT_CASES_PAGE_SIZE, filter: initialFilter }),
   ]);
   const decodedId = decodeURIComponent(imageId);
   const targetId = decodedId || initialPage.cases[0]?.imageId || null;
@@ -34,6 +37,7 @@ async function CaseLoader({
       initialPage={initialPage}
       initialCase={initialCase}
       initialUser={initialUser}
+      initialFilter={initialFilter}
     />
   );
 }

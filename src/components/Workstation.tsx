@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
+import { isAdjudicatorUser } from '@/domain/consensus';
 import { useCaseNavigation } from '@/hooks/useCaseNavigation';
 import {
   useCaseDetailQuery,
@@ -18,7 +19,13 @@ import { useResizablePanels } from '@/hooks/useResizablePanels';
 import { useThemeMode } from '@/hooks/useThemeMode';
 import { useWorkstationBoxActions } from '@/hooks/useWorkstationBoxActions';
 import { useWorkstationShortcuts } from '@/hooks/useWorkstationShortcuts';
-import type { AuthUser, CaseFilter, CasesPagePayload, XrayCase } from '@/lib/types';
+import type {
+  AuthUser,
+  CaseFilter,
+  CasesPagePayload,
+  FindingReview,
+  XrayCase,
+} from '@/lib/types';
 import { CaseSidebar } from './CaseSidebar';
 import { FindingsPanel } from './FindingsPanel';
 import { ResizeDivider } from './ResizeDivider';
@@ -30,12 +37,14 @@ interface WorkstationProps {
   initialPage: CasesPagePayload;
   initialCase: XrayCase | null;
   initialUser: AuthUser;
+  initialFilter?: CaseFilter;
 }
 
 export function Workstation({
   initialPage,
   initialCase,
   initialUser,
+  initialFilter = 'all',
 }: WorkstationProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -51,7 +60,7 @@ export function Workstation({
   } = useResizablePanels();
 
   const [page, setPage] = useState(initialPage.page);
-  const [filter, setFilter] = useState<CaseFilter>('all');
+  const [filter, setFilter] = useState<CaseFilter>(initialFilter);
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [selectedImageId, setSelectedImageId] = useState<string | null>(
@@ -81,7 +90,8 @@ export function Workstation({
 
   const casesQuery = useCasesPageQuery(
     { page, limit: initialPage.limit, filter, q: debouncedQuery },
-    initialPage
+    initialPage,
+    initialFilter
   );
   const caseDetailQuery = useCaseDetailQuery(selectedImageId, initialCase);
   const currentCase = caseDetailQuery.data ?? null;
@@ -145,10 +155,16 @@ export function Workstation({
 
   useEffect(() => {
     if (!currentCase) return;
-    if (!currentCase.findings.some((f) => f.id === activeFindingId)) {
-      queueMicrotask(() => setActiveFindingId(currentCase.findings[0]?.id ?? null));
+    const isAdjudicator = isAdjudicatorUser(initialUser);
+    const hasActive = currentCase.findings.some((f) => f.id === activeFindingId);
+    if (!hasActive) {
+      const preferred = isAdjudicator
+        ? (currentCase.findings.find((f) => f.consensusStatus === 'conflict') ??
+            currentCase.findings[0])
+        : currentCase.findings[0];
+      queueMicrotask(() => setActiveFindingId(preferred?.id ?? null));
     }
-  }, [activeFindingId, currentCase]);
+  }, [activeFindingId, currentCase, initialUser]);
 
   const handleReviewFinding = useCallback(
     (findingId: string, decision: 'approved' | 'rejected', isFinalResolution = false) => {
@@ -162,14 +178,34 @@ export function Workstation({
     [currentCase, updateFindingMutation]
   );
 
+  const handleAdoptReview = useCallback(
+    (findingId: string, review: FindingReview) => {
+      if (!currentCase) return;
+      updateFindingMutation.mutate({
+        imageId: currentCase.imageId,
+        findingId,
+        patch: {
+          findingText: review.findingTextSnapshot,
+          abnormalityTag: review.abnormalityTagSnapshot,
+          boxes: review.boxesSnapshot,
+          reviewDecision: review.decision,
+          isFinalResolution: true,
+        },
+      });
+    },
+    [currentCase, updateFindingMutation]
+  );
+
   const handleVerifyAllAndNext = useCallback(() => {
     if (!currentCase) return;
-    verifyCaseMutation.mutate({
-      imageId: currentCase.imageId,
-      verificationStatus: 'verified',
-    });
+    if (!isAdjudicatorUser(initialUser)) {
+      verifyCaseMutation.mutate({
+        imageId: currentCase.imageId,
+        verificationStatus: 'verified',
+      });
+    }
     void goNextCase();
-  }, [currentCase, goNextCase, verifyCaseMutation]);
+  }, [currentCase, goNextCase, initialUser, verifyCaseMutation]);
 
   const handleToggleVisibility = useCallback((findingId: string) => {
     setSoloFindingId(null);
@@ -180,6 +216,35 @@ export function Workstation({
       return next;
     });
   }, []);
+
+  const canDrawActive = useMemo(() => {
+    const activeFinding =
+      currentCase?.findings.find((f) => f.id === activeFindingId) ?? null;
+    return Boolean(activeFinding && activeFinding.abnormalityStatus !== 'normal');
+  }, [activeFindingId, currentCase]);
+
+  const handleSetTool = useCallback(
+    (nextTool: CanvasTool) => {
+      if (nextTool === 'draw' && !canDrawActive) {
+        setTool('select');
+        return;
+      }
+      setTool(nextTool);
+    },
+    [canDrawActive]
+  );
+
+  const handleSelectFinding = useCallback(
+    (findingId: string | null) => {
+      setActiveFindingId(findingId);
+      const nextFinding =
+        currentCase?.findings.find((f) => f.id === findingId) ?? null;
+      if (nextFinding?.abnormalityStatus === 'normal') {
+        setTool((prev) => (prev === 'draw' ? 'select' : prev));
+      }
+    },
+    [currentCase]
+  );
 
   const handleLogout = useCallback(async () => {
     await fetch('/api/auth/logout', { method: 'POST' });
@@ -194,9 +259,9 @@ export function Workstation({
     selectedBox,
     tool,
     shortcutsOpen,
-    onSetTool: setTool,
+    onSetTool: handleSetTool,
     onSelectBox: setSelectedBox,
-    onSelectFinding: setActiveFindingId,
+    onSelectFinding: handleSelectFinding,
     onToggleGhostOriginal: () => setShowGhostOriginal((v) => !v),
     onToggleLabels: () => setShowLabels((v) => !v),
     onToggleInvert: () => setInvertImage((v) => !v),
@@ -287,9 +352,9 @@ export function Workstation({
                 invertImage={invertImage}
                 brightness={brightness}
                 contrast={contrast}
-                onToolChange={setTool}
+                onToolChange={handleSetTool}
                 onSelectBox={setSelectedBox}
-                onSelectFinding={setActiveFindingId}
+                onSelectFinding={handleSelectFinding}
                 onUpdateBox={handleUpdateBox}
                 onAddBox={handleAddBox}
                 onDeleteBox={handleDeleteBox}
@@ -316,6 +381,7 @@ export function Workstation({
               <>
                 <ResizeDivider onPointerDown={(e) => startResize('right', e)} />
                 <FindingsPanel
+                  key={currentCase.imageId}
                   width={rightWidth}
                   xrayCase={currentCase}
                   currentUser={initialUser}
@@ -323,7 +389,7 @@ export function Workstation({
                   selectedBox={selectedBox}
                   hiddenFindingIds={hiddenFindingIds}
                   soloFindingId={soloFindingId}
-                  onSelectFinding={setActiveFindingId}
+                  onSelectFinding={handleSelectFinding}
                   onSelectBox={(ref) => {
                     setSelectedBox(ref);
                     setTool('select');
@@ -362,6 +428,7 @@ export function Workstation({
                     })
                   }
                   onReviewFinding={handleReviewFinding}
+                  onAdoptReview={handleAdoptReview}
                   onUpdateNote={(findingId, doctorNote) =>
                     updateFindingMutation.mutate({
                       imageId: currentCase.imageId,
@@ -370,6 +437,7 @@ export function Workstation({
                     })
                   }
                   onVerifyAllAndNext={handleVerifyAllAndNext}
+                  onNextCase={() => void goNextCase()}
                   hasNextCase={hasNextCase}
                 />
               </>

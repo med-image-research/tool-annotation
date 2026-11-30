@@ -1,41 +1,64 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Eye, EyeOff, Lock, User } from 'lucide-react';
+import { ArrowRight, Loader2 } from 'lucide-react';
 import { LoginCanvasBg } from './LoginCanvasBg';
+
+const DOCTOR_ACCOUNTS = [
+  {
+    id: 'user1',
+    label: 'Bác sĩ 1',
+    desc: 'Kiểm duyệt độc lập',
+    accent:
+      'hover:border-cyan-400/60 hover:bg-cyan-500/15 focus-visible:ring-cyan-400/40',
+    dotColor: 'bg-cyan-400',
+  },
+  {
+    id: 'user2',
+    label: 'Bác sĩ 2',
+    desc: 'Kiểm duyệt độc lập',
+    accent:
+      'hover:border-violet-400/60 hover:bg-violet-500/15 focus-visible:ring-violet-400/40',
+    dotColor: 'bg-violet-400',
+  },
+  {
+    id: 'user3',
+    label: 'Bác sĩ 3',
+    desc: 'Chốt kết quả khi BS 1 & 2 trái ý kiến',
+    accent:
+      'hover:border-amber-400/60 hover:bg-amber-500/15 focus-visible:ring-amber-400/40',
+    dotColor: 'bg-amber-400',
+  },
+] as const;
 
 export function LoginView() {
   const router = useRouter();
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPass, setShowPass] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loadingId, setLoadingId] = useState<string | null>(null);
   const [error, setError] = useState('');
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
+  const handleSelectDoctor = async (userId: string) => {
+    if (loadingId) return;
+    setLoadingId(userId);
     setError('');
+
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: username.trim(), password }),
+        body: JSON.stringify({ userId }),
       });
       const data = (await res.json()) as { user?: unknown; error?: string };
       if (!res.ok || !data.user) {
-        setError(data.error || 'Tên đăng nhập hoặc mật khẩu không đúng');
+        setError(data.error || 'Đăng nhập thất bại');
+        setLoadingId(null);
         return;
       }
-      setUsername('');
-      setPassword('');
       router.replace('/');
       router.refresh();
     } catch {
       setError('Không thể kết nối tới máy chủ');
-    } finally {
-      setLoading(false);
+      setLoadingId(null);
     }
   };
 
@@ -48,67 +71,44 @@ export function LoginView() {
           ViX-Ray
         </h1>
 
-        <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4">
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">
-              Tên đăng nhập
-            </label>
-            <div className="relative">
-              <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                name="vixray_user"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="Nhập tên đăng nhập"
-                autoComplete="off"
-                required
-                className="w-full h-11 pl-10 pr-4 rounded-xl bg-white/7 border border-white/15 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 transition-all"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">
-              Mật khẩu
-            </label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type={showPass ? 'text' : 'password'}
-                name="vixray_pass"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Nhập mật khẩu"
-                autoComplete="new-password"
-                required
-                className="password-no-native-toggle w-full h-11 pl-10 pr-11 rounded-xl bg-white/7 border border-white/15 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 transition-all"
-              />
+        <div className="space-y-3">
+          {DOCTOR_ACCOUNTS.map((doc) => {
+            const isLoading = loadingId === doc.id;
+            return (
               <button
+                key={doc.id}
                 type="button"
-                onClick={() => setShowPass((v) => !v)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-white"
-                aria-label={showPass ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                disabled={loadingId !== null}
+                onClick={() => void handleSelectDoctor(doc.id)}
+                className={`w-full group flex items-center justify-between gap-3 px-4 py-3.5 rounded-2xl border border-white/15 bg-white/6 text-left transition-all cursor-pointer disabled:opacity-60 focus:outline-none focus-visible:ring-2 ${doc.accent}`}
               >
-                {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className={`w-2 h-2 rounded-full ${doc.dotColor}`} />
+                    <span className="text-sm font-semibold text-white">
+                      {doc.label}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 mt-0.5 truncate">
+                    {doc.desc}
+                  </p>
+                </div>
+
+                {isLoading ? (
+                  <Loader2 className="w-4 h-4 text-cyan-300 animate-spin shrink-0" />
+                ) : (
+                  <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition-all shrink-0" />
+                )}
               </button>
-            </div>
+            );
+          })}
+        </div>
+
+        {error && (
+          <div className="mt-4 rounded-xl bg-rose-500/15 border border-rose-500/40 px-3.5 py-2.5 text-xs text-rose-200">
+            {error}
           </div>
-
-          {error && (
-            <div className="rounded-xl bg-rose-500/15 border border-rose-500/40 px-3.5 py-2.5 text-xs text-rose-200">
-              {error}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full h-11 rounded-xl font-semibold text-sm text-white bg-gradient-to-r from-cyan-500 via-blue-600 to-violet-600 hover:from-cyan-400 hover:via-blue-500 hover:to-violet-500 shadow-lg shadow-cyan-500/25 flex items-center justify-center transition-all disabled:opacity-50 cursor-pointer"
-          >
-            {loading ? 'Đang đăng nhập...' : 'Đăng nhập'}
-          </button>
-        </form>
+        )}
       </div>
     </div>
   );

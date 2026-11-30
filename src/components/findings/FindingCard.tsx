@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { isAbnormalFocus } from '@/domain/abnormality';
 import { getFindingColor } from '@/lib/colors';
-import type { AuthUser, ReferenceFinding } from '@/lib/types';
+import type { AuthUser, FindingReview, ReferenceFinding } from '@/lib/types';
 import type { SelectedBoxRef } from '../XrayCanvas';
 import { AbnormalityBadge } from '../ui/AbnormalityBadge';
 import { IconButton } from '../ui/IconButton';
@@ -37,6 +37,7 @@ interface FindingCardProps {
   onToggleSolo: () => void;
   onEditFindingText: (findingText: string, abnormalityTag: string) => void;
   onReview: (decision: 'approved' | 'rejected', isFinalResolution?: boolean) => void;
+  onAdoptReview: (review: FindingReview) => void;
   onToggleNote: () => void;
   onUpdateNote: (note: string) => void;
 }
@@ -58,6 +59,7 @@ export const FindingCard = memo(function FindingCard({
   onToggleSolo,
   onEditFindingText,
   onReview,
+  onAdoptReview,
   onToggleNote,
   onUpdateNote,
 }: FindingCardProps) {
@@ -193,6 +195,7 @@ export const FindingCard = memo(function FindingCard({
             currentUser={currentUser}
             noteExpanded={noteExpanded}
             onReview={onReview}
+            onAdoptReview={onAdoptReview}
             onToggleNote={onToggleNote}
             onUpdateNote={onUpdateNote}
           />

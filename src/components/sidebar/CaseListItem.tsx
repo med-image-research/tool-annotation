@@ -70,6 +70,11 @@ export const CaseListItem = memo(function CaseListItem({
       </p>
 
       <div className="mt-1.5 flex items-center flex-wrap gap-1">
+        {c.conflictFindings > 0 && (
+          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-semibold bg-amber-500/18 text-amber-700 dark:text-amber-300 border border-amber-500/40">
+            {c.conflictFindings} trái ý kiến
+          </span>
+        )}
         {abnormalTotal > 0 && (
           <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-semibold bg-rose-500/12 text-rose-700 dark:text-rose-300 border border-rose-500/30">
             {abnormalTotal} bất thường

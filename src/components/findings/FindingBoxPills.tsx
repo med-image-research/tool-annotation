@@ -28,6 +28,11 @@ export function FindingBoxPills({
   onDeleteBox,
   onResetOriginal,
 }: FindingBoxPillsProps) {
+  const isNormal = finding.abnormalityStatus === 'normal';
+  if (isNormal && finding.boxes.length === 0) {
+    return null;
+  }
+
   const isModifiedBoxes = !boxesEqual(finding.boxes, finding.originalBoxes);
   const abnormal = isAbnormalFocus(finding.abnormalityStatus);
 
@@ -41,7 +46,7 @@ export function FindingBoxPills({
               : 'bg-[var(--bg-control)] text-[var(--text-muted)] border-[var(--border-main)]'
           }`}
         >
-          {abnormal ? '0 BBox — Chờ model / vẽ tay' : '0 BBox'}
+          {abnormal ? 'Chưa có BBox' : '0 BBox'}
         </span>
       ) : (
         finding.boxes.map((b, bIdx) => {
@@ -90,14 +95,16 @@ export function FindingBoxPills({
         })
       )}
 
-      <button
-        type="button"
-        onClick={onStartDraw}
-        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-[var(--accent-bg)] text-[var(--accent-text)] border border-[var(--accent-border)] hover:opacity-90 transition-opacity"
-      >
-        <SquarePlus className="w-3 h-3" />
-        Vẽ box
-      </button>
+      {!isNormal && (
+        <button
+          type="button"
+          onClick={onStartDraw}
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-[var(--accent-bg)] text-[var(--accent-text)] border border-[var(--accent-border)] hover:opacity-90 transition-opacity"
+        >
+          <SquarePlus className="w-3 h-3" />
+          Vẽ box
+        </button>
+      )}
 
       {isModifiedBoxes && (
         <button

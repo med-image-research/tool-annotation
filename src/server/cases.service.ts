@@ -271,7 +271,7 @@ export async function recomputeCaseSummaryInDb(
       consensus_status = CASE
         WHEN agg.conflict_findings > 0 THEN 'conflict'
         WHEN agg.total_findings > 0 AND agg.resolved_findings = agg.total_findings THEN 'resolved'
-        WHEN agg.total_findings > 0 AND agg.verified_findings = agg.total_findings THEN 'agreed'
+        WHEN agg.total_findings > 0 AND (agg.agreed_or_resolved = agg.total_findings OR agg.verified_findings = agg.total_findings) THEN 'agreed'
         WHEN agg.partial_or_verified > 0 THEN 'in_progress'
         ELSE 'pending'
       END,
@@ -290,6 +290,7 @@ export async function recomputeCaseSummaryInDb(
         COUNT(*) FILTER (WHERE verification_status = 'verified')::int AS verified_findings,
         COUNT(*) FILTER (WHERE consensus_status = 'conflict')::int AS conflict_findings,
         COUNT(*) FILTER (WHERE consensus_status = 'resolved')::int AS resolved_findings,
+        COUNT(*) FILTER (WHERE consensus_status IN ('agreed', 'resolved'))::int AS agreed_or_resolved,
         COUNT(*) FILTER (WHERE consensus_status <> 'pending' OR verification_status = 'verified')::int AS partial_or_verified
       FROM reference_findings
       WHERE image_id = ${imageId}

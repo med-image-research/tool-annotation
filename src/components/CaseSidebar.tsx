@@ -141,8 +141,21 @@ export function CaseSidebar({
         )}
 
         {cases.length === 0 && !loadingList ? (
-          <div className="py-12 px-4 text-center text-xs text-[var(--text-muted)]">
-            Không có ca chụp nào khớp bộ lọc.
+          <div className="py-12 px-4 text-center space-y-2.5">
+            <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+              {filter === 'conflict'
+                ? 'Hiện chưa có ca nào bị trái quan điểm giữa Bác sĩ 1 và Bác sĩ 2.'
+                : 'Không có ca chụp nào khớp bộ lọc.'}
+            </p>
+            {filter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => onFilterChange('all')}
+                className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--accent-bg)] text-[var(--accent-text)] border border-[var(--accent-border)]"
+              >
+                Xem tất cả ca
+              </button>
+            )}
           </div>
         ) : (
           <div

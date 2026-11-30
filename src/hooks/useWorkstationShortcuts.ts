@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { isAdjudicatorUser } from '@/domain/consensus';
 import type { AuthUser, XrayCase } from '@/lib/types';
 import type { CanvasTool, SelectedBoxRef } from '@/components/XrayCanvas';
 
@@ -107,9 +108,7 @@ export function useWorkstationShortcuts({
           onSelectFinding(currentCase.findings[nextIdx].id);
         }
       } else if (e.key === '1' && activeFindingId) {
-        const isAdjudicator =
-          currentUser.role === 'adjudicator' || currentUser.reviewerSlot === 3;
-        onApproveFinding(activeFindingId, isAdjudicator);
+        onApproveFinding(activeFindingId, isAdjudicatorUser(currentUser));
       } else if (e.key === '3' && activeFindingId) {
         onToggleVisibility(activeFindingId);
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedBox) {

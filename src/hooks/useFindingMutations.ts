@@ -1,15 +1,22 @@
 'use client';
 
 import { useCallback } from 'react';
-import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import {
+  useMutation,
+  useQueryClient,
+  type QueryClient,
+  type QueryKey,
+} from '@tanstack/react-query';
 import { mapAbnormalityTag } from '@/domain/abnormality';
 import {
   applyStatsDelta,
   deriveCaseSummary,
-  evaluateFindingConsensus,
+  isAdjudicatorUser,
+  mergeFindingReview,
 } from '@/domain/consensus';
 import type {
   AuthUser,
+  BoundingBox,
   CaseSummary,
   CasesPagePayload,
   FindingMutationResponse,
@@ -20,6 +27,12 @@ import type {
   XrayCase,
 } from '@/lib/types';
 import { workstationKeys } from './query-keys';
+
+interface CaseMutationContext {
+  previousCase: XrayCase | undefined;
+  previousPages: [QueryKey, CasesPagePayload | undefined][];
+  imageId: string;
+}
 
 function syncPagesCacheWithSummary(
   queryClient: QueryClient,
@@ -41,6 +54,55 @@ function syncPagesCacheWithSummary(
       };
     }
   );
+}
+
+function rollbackCaseCaches(
+  queryClient: QueryClient,
+  ctx?: CaseMutationContext
+) {
+  if (!ctx) return;
+  if (ctx.previousCase) {
+    queryClient.setQueryData(
+      workstationKeys.caseDetail(ctx.imageId),
+      ctx.previousCase
+    );
+  }
+  for (const [key, data] of ctx.previousPages) {
+    queryClient.setQueryData(key, data);
+  }
+}
+
+function buildOptimisticReview(params: {
+  existingReviews: FindingReview[];
+  currentUser: AuthUser;
+  findingId: string;
+  imageId: string;
+  decision: 'approved' | 'rejected';
+  findingText: string;
+  abnormalityTag: string;
+  boxes: BoundingBox[];
+  note: string;
+  isFinal: boolean;
+  nowIso: string;
+}): FindingReview {
+  return {
+    id:
+      params.existingReviews.find((r) => r.userId === params.currentUser.id)
+        ?.id ?? 0,
+    findingId: params.findingId,
+    imageId: params.imageId,
+    userId: params.currentUser.id,
+    username: params.currentUser.username,
+    displayName: params.currentUser.displayName,
+    reviewerSlot: params.currentUser.reviewerSlot,
+    decision: params.decision,
+    findingTextSnapshot: params.findingText,
+    abnormalityTagSnapshot: params.abnormalityTag,
+    boxesSnapshot: params.boxes,
+    note: params.note,
+    isFinalResolution: params.isFinal,
+    updatedAt: params.nowIso,
+  };
 }
 
 export function useLocalFindingUpdater(imageId: string | null) {
@@ -122,35 +184,26 @@ export function useUpdateFindingMutation(currentUser: AuthUser) {
 
             if (patch.reviewDecision !== undefined || patch.isFinalResolution) {
               const isFinal = Boolean(
-                patch.isFinalResolution ||
-                  currentUser.role === 'adjudicator' ||
-                  currentUser.reviewerSlot === 3
+                patch.isFinalResolution || isAdjudicatorUser(currentUser)
               );
-              const optRev: FindingReview = {
-                id: nextReviews.find((r) => r.userId === currentUser.id)?.id ?? 0,
+              const optRev = buildOptimisticReview({
+                existingReviews: nextReviews,
+                currentUser,
                 findingId,
                 imageId,
-                userId: currentUser.id,
-                username: currentUser.username,
-                displayName: currentUser.displayName,
-                reviewerSlot: currentUser.reviewerSlot,
                 decision: patch.reviewDecision ?? 'approved',
-                findingTextSnapshot: nextText,
-                abnormalityTagSnapshot: mappedTag.tag,
-                boxesSnapshot: nextBoxes,
+                findingText: nextText,
+                abnormalityTag: mappedTag.tag,
+                boxes: nextBoxes,
                 note: nextNote,
-                isFinalResolution: isFinal,
-                updatedAt: nowIso,
-              };
-              nextReviews = [
-                ...nextReviews.filter((r) => r.userId !== currentUser.id),
-                optRev,
-              ].sort((a, b) => (a.reviewerSlot ?? 99) - (b.reviewerSlot ?? 99));
-
-              const evaluated = evaluateFindingConsensus(nextReviews);
-              nextConsensus = evaluated.consensusStatus;
-              nextVerification = evaluated.verificationStatus;
-              nextFinalReviewer = evaluated.finalReviewerId;
+                isFinal,
+                nowIso,
+              });
+              const merged = mergeFindingReview(nextReviews, optRev);
+              nextReviews = merged.reviews;
+              nextConsensus = merged.consensusStatus;
+              nextVerification = merged.verificationStatus;
+              nextFinalReviewer = merged.finalReviewerId;
             }
 
             return {
@@ -181,18 +234,7 @@ export function useUpdateFindingMutation(currentUser: AuthUser) {
 
       return { previousCase, previousPages, imageId };
     },
-    onError: (_err, _vars, ctx) => {
-      if (!ctx) return;
-      if (ctx.previousCase) {
-        queryClient.setQueryData(
-          workstationKeys.caseDetail(ctx.imageId),
-          ctx.previousCase
-        );
-      }
-      for (const [key, data] of ctx.previousPages) {
-        queryClient.setQueryData(key, data);
-      }
-    },
+    onError: (_err, _vars, ctx) => rollbackCaseCaches(queryClient, ctx),
     onSuccess: (data, { imageId, findingId }) => {
       queryClient.setQueryData<XrayCase>(
         workstationKeys.caseDetail(imageId),
@@ -254,40 +296,33 @@ export function useVerifyCaseMutation(currentUser: AuthUser) {
       if (previousCase) {
         const nowIso = new Date().toISOString();
         const decision = verificationStatus === 'verified' ? 'approved' : 'rejected';
-        const isFinal =
-          currentUser.role === 'adjudicator' || currentUser.reviewerSlot === 3;
+        const isFinal = isAdjudicatorUser(currentUser);
 
         const nextCase: XrayCase = {
           ...previousCase,
           findings: previousCase.findings.map((f) => {
-            const optRev: FindingReview = {
-              id: (f.reviews ?? []).find((r) => r.userId === currentUser.id)?.id ?? 0,
+            const existingReviews = f.reviews ?? [];
+            const optRev = buildOptimisticReview({
+              existingReviews,
+              currentUser,
               findingId: f.id,
               imageId,
-              userId: currentUser.id,
-              username: currentUser.username,
-              displayName: currentUser.displayName,
-              reviewerSlot: currentUser.reviewerSlot,
               decision,
-              findingTextSnapshot: f.findingText,
-              abnormalityTagSnapshot: f.abnormalityTag,
-              boxesSnapshot: f.boxes,
+              findingText: f.findingText,
+              abnormalityTag: f.abnormalityTag,
+              boxes: f.boxes,
               note: f.doctorNote,
-              isFinalResolution: isFinal,
-              updatedAt: nowIso,
-            };
-            const nextReviews = [
-              ...(f.reviews ?? []).filter((r) => r.userId !== currentUser.id),
-              optRev,
-            ].sort((a, b) => (a.reviewerSlot ?? 99) - (b.reviewerSlot ?? 99));
-            const evaluated = evaluateFindingConsensus(nextReviews);
+              isFinal,
+              nowIso,
+            });
+            const merged = mergeFindingReview(existingReviews, optRev);
 
             return {
               ...f,
-              reviews: nextReviews,
-              consensusStatus: evaluated.consensusStatus,
-              verificationStatus: evaluated.verificationStatus,
-              finalReviewerId: evaluated.finalReviewerId,
+              reviews: merged.reviews,
+              consensusStatus: merged.consensusStatus,
+              verificationStatus: merged.verificationStatus,
+              finalReviewerId: merged.finalReviewerId,
               updatedAt: nowIso,
             };
           }),
@@ -303,18 +338,7 @@ export function useVerifyCaseMutation(currentUser: AuthUser) {
 
       return { previousCase, previousPages, imageId };
     },
-    onError: (_err, _vars, ctx) => {
-      if (!ctx) return;
-      if (ctx.previousCase) {
-        queryClient.setQueryData(
-          workstationKeys.caseDetail(ctx.imageId),
-          ctx.previousCase
-        );
-      }
-      for (const [key, data] of ctx.previousPages) {
-        queryClient.setQueryData(key, data);
-      }
-    },
+    onError: (_err, _vars, ctx) => rollbackCaseCaches(queryClient, ctx),
     onSuccess: (data, { imageId }) => {
       queryClient.setQueryData<XrayCase>(
         workstationKeys.caseDetail(imageId),

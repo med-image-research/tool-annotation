@@ -96,7 +96,13 @@ export function XrayCanvas({
     eventToNorm,
   } = useCanvasViewport(imageId, containerRef, imgRef);
 
-  const effectiveTool: CanvasTool = spacePressed ? 'pan' : tool;
+  const activeFinding = findings.find((f) => f.id === activeFindingId) ?? findings[0] ?? null;
+  const canDrawActive = Boolean(activeFinding && activeFinding.abnormalityStatus !== 'normal');
+  const effectiveTool: CanvasTool = spacePressed
+    ? 'pan'
+    : tool === 'draw' && !canDrawActive
+      ? 'select'
+      : tool;
 
   const {
     cursorNorm,
@@ -128,7 +134,6 @@ export function XrayCanvas({
     );
   }, [findings, hiddenFindingIds, showAllBoxes, soloFindingId]);
 
-  const activeFinding = findings.find((f) => f.id === activeFindingId) ?? findings[0] ?? null;
   const activeColor = activeFinding ? getFindingColor(activeFinding.rfIndex) : getFindingColor(0);
 
   const zoomPercent = fitScale > 0 ? Math.round((transform.scale / fitScale) * 100) : 100;
@@ -156,7 +161,8 @@ export function XrayCanvas({
   return (
     <section className="flex-1 min-w-0 flex flex-col bg-[var(--bg-viewport)] relative">
       <CanvasToolbar
-        tool={tool}
+        tool={effectiveTool}
+        canDraw={canDrawActive}
         spacePressed={spacePressed}
         zoomPercent={zoomPercent}
         showAllBoxes={showAllBoxes}
@@ -269,7 +275,7 @@ export function XrayCanvas({
             <span className="text-xs text-[var(--text-primary)] truncate">
               {activeFinding.findingText}
             </span>
-            {tool === 'draw' && (
+            {effectiveTool === 'draw' && (
               <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 shrink-0">
                 Kéo chuột để vẽ
               </span>

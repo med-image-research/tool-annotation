@@ -1,5 +1,6 @@
 import { boxesEqual } from './bbox';
 import type {
+  AuthUser,
   CaseSummary,
   ConsensusStatus,
   DatasetStats,
@@ -7,6 +8,32 @@ import type {
   VerificationStatus,
   XrayCase,
 } from '@/lib/types';
+
+export function isAdjudicatorUser(
+  user?: Pick<AuthUser, 'role' | 'reviewerSlot'> | null
+): boolean {
+  return Boolean(user && (user.role === 'adjudicator' || user.reviewerSlot === 3));
+}
+
+export function mergeFindingReview(
+  existingReviews: FindingReview[],
+  nextReview: FindingReview
+): {
+  reviews: FindingReview[];
+  consensusStatus: ConsensusStatus;
+  verificationStatus: VerificationStatus;
+  finalReviewerId: string | null;
+} {
+  const reviews = [
+    ...existingReviews.filter((r) => r.userId !== nextReview.userId),
+    nextReview,
+  ].sort((a, b) => (a.reviewerSlot ?? 99) - (b.reviewerSlot ?? 99));
+
+  return {
+    reviews,
+    ...evaluateFindingConsensus(reviews),
+  };
+}
 
 export function evaluateFindingConsensus(reviews: FindingReview[]): {
   consensusStatus: ConsensusStatus;
@@ -74,12 +101,18 @@ export function deriveCaseSummary(
     (f) => f.abnormalityStatus === 'uncertain'
   ).length;
 
+  const agreedOrResolved = c.findings.filter(
+    (f) => f.consensusStatus === 'agreed' || f.consensusStatus === 'resolved'
+  ).length;
+
   const consensusStatus: CaseSummary['consensusStatus'] =
     conflictFindings > 0
       ? 'conflict'
       : c.findings.length > 0 && c.findings.every((f) => f.consensusStatus === 'resolved')
         ? 'resolved'
-        : c.findings.length > 0 && verifiedFindings === c.findings.length
+        : c.findings.length > 0 &&
+            (agreedOrResolved === c.findings.length ||
+              verifiedFindings === c.findings.length)
           ? 'agreed'
           : verifiedFindings > 0 || c.findings.some((f) => f.consensusStatus !== 'pending')
             ? 'in_progress'
