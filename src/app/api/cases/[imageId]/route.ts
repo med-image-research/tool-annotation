@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { connection } from 'next/server';
-import { getCaseDetail } from '@/lib/db';
+import { getCaseDetail } from '@/server/cases.service';
 
 export async function GET(
   _req: NextRequest,
@@ -9,8 +9,7 @@ export async function GET(
   await connection();
   try {
     const { imageId } = await ctx.params;
-    const decoded = decodeURIComponent(imageId);
-    const detail = await getCaseDetail(decoded);
+    const detail = await getCaseDetail(decodeURIComponent(imageId));
     if (!detail) {
       return Response.json({ error: 'Case not found' }, { status: 404 });
     }

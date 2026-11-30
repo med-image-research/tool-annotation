@@ -3,7 +3,7 @@ import {
   SESSION_COOKIE_NAME,
   authenticateUser,
   signSessionToken,
-} from '@/lib/auth';
+} from '@/server/auth.service';
 
 export async function POST(req: Request) {
   try {

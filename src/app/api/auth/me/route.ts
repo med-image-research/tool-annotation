@@ -1,5 +1,5 @@
 import { connection } from 'next/server';
-import { getSessionUser, listPublicUsers } from '@/lib/auth';
+import { getSessionUser, listPublicUsers } from '@/server/auth.service';
 
 export async function GET() {
   await connection();

@@ -1,7 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { connection } from 'next/server';
-import { DEFAULT_CASES_PAGE_SIZE, listCases } from '@/lib/db';
 import type { CaseFilter, SplitFilter } from '@/lib/types';
+import { DEFAULT_CASES_PAGE_SIZE, listCases } from '@/server/cases.service';
 
 const VALID_FILTERS = new Set<CaseFilter>([
   'all',
@@ -36,9 +36,7 @@ export async function GET(req: NextRequest) {
     });
 
     return Response.json(payload, {
-      headers: {
-        'Cache-Control': 'no-store',
-      },
+      headers: { 'Cache-Control': 'no-store' },
     });
   } catch (err) {
     console.error('Failed to load cases:', err);

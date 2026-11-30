@@ -1,3 +1,5 @@
+import { mapAbnormalityTag } from '@/domain/abnormality';
+import { normalizeBox, normalizeBoxScore } from '@/domain/bbox';
 import type {
   AbnormalityStatus,
   AtomicImpressionItem,
@@ -58,51 +60,11 @@ export function parseCsvRows(content: string): string[][] {
   return rows.filter((r) => r.some((cell) => cell.trim() !== ''));
 }
 
-export function normalizeBox(raw: unknown): BoundingBox | null {
-  const arr =
-    Array.isArray(raw)
-      ? raw
-      : raw && typeof raw === 'object' && 'box' in raw && Array.isArray((raw as { box: unknown }).box)
-        ? (raw as { box: unknown[] }).box
-        : null;
-  if (!arr || (arr.length !== 4 && arr.length !== 5)) return null;
-  const nums = arr.slice(0, 4).map(Number);
-  if (nums.some((n) => !Number.isFinite(n))) return null;
-  const x1 = Math.max(0, Math.min(1, Math.min(nums[0], nums[2])));
-  const y1 = Math.max(0, Math.min(1, Math.min(nums[1], nums[3])));
-  const x2 = Math.max(0, Math.min(1, Math.max(nums[0], nums[2])));
-  const y2 = Math.max(0, Math.min(1, Math.max(nums[1], nums[3])));
-  if (x2 - x1 <= 0.001 || y2 - y1 <= 0.001) return null;
-  return [
-    Number(x1.toFixed(4)),
-    Number(y1.toFixed(4)),
-    Number(x2.toFixed(4)),
-    Number(y2.toFixed(4)),
-  ];
-}
-
-export function normalizeBoxScore(raw: unknown): number | null {
-  let val: unknown = null;
-  if (Array.isArray(raw) && raw.length >= 5) {
-    val = raw[4];
-  } else if (raw && typeof raw === 'object') {
-    const obj = raw as Record<string, unknown>;
-    val = obj.confidence ?? obj.score ?? obj.prob ?? null;
-  } else if (typeof raw === 'number') {
-    val = raw;
-  }
-  if (val === null || val === undefined || val === '') return null;
-  const n = Number(val);
-  if (!Number.isFinite(n)) return null;
-  const clamped = n > 1 && n <= 100 ? n / 100 : n;
-  return Math.max(0, Math.min(1, Number(clamped.toFixed(4))));
-}
-
-export function parseBoxesField(raw: string | undefined): {
+function parseBoxesField(raw: string | undefined): {
   boxes: BoundingBox[];
   boxScores: (number | null)[];
 } {
-  if (!raw || !raw.trim()) return { boxes: [], boxScores: [] };
+  if (!raw?.trim()) return { boxes: [], boxScores: [] };
   try {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return { boxes: [], boxScores: [] };
@@ -120,75 +82,40 @@ export function parseBoxesField(raw: string | undefined): {
   }
 }
 
-export function mapAbnormalityTag(rawTag: string): {
-  tag: string;
-  status: AbnormalityStatus;
-} {
-  const upper = rawTag.trim().toUpperCase();
-  if (upper === 'BẤT THƯỜNG - NGHI NGỜ' || upper.includes('NGHI NGỜ')) {
-    return { tag: 'BẤT THƯỜNG - NGHI NGỜ', status: 'suspicious' };
-  }
-  if (upper === 'BẤT THƯỜNG' || upper.includes('BẤT THƯỜNG')) {
-    return { tag: 'BẤT THƯỜNG', status: 'abnormal' };
-  }
-  if (upper === 'BÌNH THƯỜNG' || upper.includes('BÌNH THƯỜNG')) {
-    return { tag: 'BÌNH THƯỜNG', status: 'normal' };
-  }
-  if (upper === 'CHƯA RÕ' || upper.includes('CHƯA RÕ')) {
-    return { tag: 'CHƯA RÕ', status: 'uncertain' };
-  }
-  return { tag: upper || 'KHÁC', status: 'other' };
-}
-
-export function parseAtomicLines(
-  rawBlock: string | undefined
-): Array<{
+function parseAtomicLines(rawBlock: string | undefined): Array<{
   index: number;
   abnormalityTag: string;
   abnormalityStatus: AbnormalityStatus;
   text: string;
 }> {
-  if (!rawBlock || !rawBlock.trim()) return [];
+  if (!rawBlock?.trim()) return [];
   const lines = rawBlock
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
 
-  const items: Array<{
-    index: number;
-    abnormalityTag: string;
-    abnormalityStatus: AbnormalityStatus;
-    text: string;
-  }> = [];
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
+  return lines.map((line, i) => {
     const match = line.match(/^(?:(\d+)\.\s*)?\[([^\]]+)\]\s*(.+)$/);
-    if (match) {
-      const idx = match[1] ? Number.parseInt(match[1], 10) : i + 1;
-      const mapped = mapAbnormalityTag(match[2]);
-      items.push({
-        index: Number.isFinite(idx) ? idx : i + 1,
-        abnormalityTag: mapped.tag,
-        abnormalityStatus: mapped.status,
-        text: match[3].trim(),
-      });
-    } else {
-      const cleanText = line.replace(/^\d+\.\s*/, '').trim();
-      items.push({
+    if (!match) {
+      return {
         index: i + 1,
         abnormalityTag: 'KHÁC',
         abnormalityStatus: 'other',
-        text: cleanText,
-      });
+        text: line.replace(/^\d+\.\s*/, '').trim(),
+      };
     }
-  }
-
-  return items;
+    const idx = match[1] ? Number.parseInt(match[1], 10) : i + 1;
+    const mapped = mapAbnormalityTag(match[2]);
+    return {
+      index: Number.isFinite(idx) ? idx : i + 1,
+      abnormalityTag: mapped.tag,
+      abnormalityStatus: mapped.status,
+      text: match[3].trim(),
+    };
+  });
 }
 
-export interface PreAnnotatedSeedItem {
-  imageId: string;
+interface PreAnnotatedSeedItem {
   imageUrl: string;
   findingText: string;
   boxes: BoundingBox[];
@@ -196,9 +123,7 @@ export interface PreAnnotatedSeedItem {
   impressionRelevancePrior: 'yes' | 'no';
 }
 
-export function parsePreAnnotatedBoxesLookup(
-  csvText: string
-): Map<string, PreAnnotatedSeedItem[]> {
+function parsePreAnnotatedLookup(csvText: string): Map<string, PreAnnotatedSeedItem[]> {
   const rows = parseCsvRows(csvText);
   const map = new Map<string, PreAnnotatedSeedItem[]>();
   if (rows.length < 2) return map;
@@ -217,17 +142,15 @@ export function parsePreAnnotatedBoxesLookup(
     const findingText = (cols[iText] ?? '').trim();
     if (!imageId || !findingText) continue;
     const { boxes, boxScores } = parseBoxesField(cols[iBoxes]);
-    const item: PreAnnotatedSeedItem = {
-      imageId,
+    const arr = map.get(imageId) ?? [];
+    arr.push({
       imageUrl: (cols[iUrl] ?? '').trim(),
       findingText,
       boxes,
       boxScores,
       impressionRelevancePrior:
         (cols[iPrior] ?? '').trim().toLowerCase() === 'no' ? 'no' : 'yes',
-    };
-    const arr = map.get(imageId) ?? [];
-    arr.push(item);
+    });
     map.set(imageId, arr);
   }
   return map;
@@ -284,7 +207,6 @@ export function parseCleaned5400Csv(
 
   const headers = rows[0].map((h) => h.trim());
   const idx = (name: string) => headers.indexOf(name);
-
   const iImg = idx('image_id');
   const iSplit = idx('split');
   const iRawFinding = idx('Finding gốc');
@@ -295,7 +217,7 @@ export function parseCleaned5400Csv(
   const iStatImpression = idx('Thống kê Impression');
 
   const preLookup = preAnnotatedCsvText
-    ? parsePreAnnotatedBoxesLookup(preAnnotatedCsvText)
+    ? parsePreAnnotatedLookup(preAnnotatedCsvText)
     : new Map<string, PreAnnotatedSeedItem[]>();
 
   const cases: CleanedCaseSeed[] = [];
@@ -309,16 +231,10 @@ export function parseCleaned5400Csv(
 
     const split = (cols[iSplit] ?? 'train').trim() || 'train';
     const rawFindingText = (cols[iRawFinding] ?? '').trim();
-    const rawImpressionText = (cols[iAtomicImpression >= 0 ? iRawImpression : -1] ?? '').trim();
-    const atomicImpression = parseAtomicLines(cols[iAtomicImpression]).map((item) => ({
-      index: item.index,
-      abnormalityTag: item.abnormalityTag,
-      abnormalityStatus: item.abnormalityStatus,
-      text: item.text,
-    }));
+    const rawImpressionText = (cols[iRawImpression] ?? '').trim();
+    const atomicImpression = parseAtomicLines(cols[iAtomicImpression]);
     const atomicFindings = parseAtomicLines(cols[iAtomicFinding]);
-
-    const preItems = [...(preLookup.get(imageId) ?? [])];
+    const preItems = preLookup.get(imageId) ?? [];
     const imageUrl = preItems[0]?.imageUrl ?? '';
 
     let abnormalCount = 0;
@@ -328,14 +244,11 @@ export function parseCleaned5400Csv(
     let manualCount = 0;
     let totalBboxes = 0;
     let firstAbnormalText = '';
-
-    const matchedPreIndices = new Set<number>();
+    const matchedPre = new Set<number>();
 
     for (let fIdx = 0; fIdx < atomicFindings.length; fIdx++) {
       const item = atomicFindings[fIdx];
-      const rfNum = fIdx + 1;
-      const rfLabel = `RF${rfNum}`;
-      const findingId = `${imageId}-${rfLabel}`;
+      const rfLabel = `RF${fIdx + 1}`;
 
       if (item.abnormalityStatus === 'abnormal') {
         abnormalCount++;
@@ -354,31 +267,29 @@ export function parseCleaned5400Csv(
       let prior: 'yes' | 'no' = 'yes';
 
       if (preItems.length > 0 && item.abnormalityStatus !== 'normal') {
-        let bestPreIdx = -1;
-        let bestScore = 0;
+        let bestIdx = -1;
+        let bestSim = 0;
         const normItem = normalizeViText(item.text);
 
-        for (let pIdx = 0; pIdx < preItems.length; pIdx++) {
-          if (matchedPreIndices.has(pIdx)) continue;
-          const normPre = normalizeViText(preItems[pIdx].findingText);
+        for (let p = 0; p < preItems.length; p++) {
+          if (matchedPre.has(p)) continue;
+          const normPre = normalizeViText(preItems[p].findingText);
           if (normItem === normPre || normItem.includes(normPre) || normPre.includes(normItem)) {
-            bestPreIdx = pIdx;
-            bestScore = 1;
+            bestIdx = p;
             break;
           }
-          const sim = tokenSimilarity(item.text, preItems[pIdx].findingText);
-          if (sim > bestScore && sim >= 0.45) {
-            bestScore = sim;
-            bestPreIdx = pIdx;
+          const sim = tokenSimilarity(item.text, preItems[p].findingText);
+          if (sim > bestSim && sim >= 0.45) {
+            bestSim = sim;
+            bestIdx = p;
           }
         }
 
-        if (bestPreIdx >= 0) {
-          matchedPreIndices.add(bestPreIdx);
-          const pre = preItems[bestPreIdx];
-          matchedBoxes = pre.boxes.map((b) => [...b] as BoundingBox);
-          matchedScores = [...pre.boxScores];
-          prior = pre.impressionRelevancePrior;
+        if (bestIdx >= 0) {
+          matchedPre.add(bestIdx);
+          matchedBoxes = preItems[bestIdx].boxes.map((b) => [...b] as BoundingBox);
+          matchedScores = [...preItems[bestIdx].boxScores];
+          prior = preItems[bestIdx].impressionRelevancePrior;
         }
       }
 
@@ -386,7 +297,7 @@ export function parseCleaned5400Csv(
       if (matchedBoxes.length === 0) manualCount++;
 
       findings.push({
-        id: findingId,
+        id: `${imageId}-${rfLabel}`,
         imageId,
         rfLabel,
         rfIndex: fIdx,
@@ -433,89 +344,4 @@ export function parseCleaned5400Csv(
   }
 
   return { cases, findings };
-}
-
-function escapeCsvCell(value: string): string {
-  if (/[",\r\n]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
-  }
-  return value;
-}
-
-export function boxesEqual(a: BoundingBox[], b: BoundingBox[]): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) {
-    for (let j = 0; j < 4; j++) {
-      if (Math.abs(a[i][j] - b[i][j]) > 0.0002) return false;
-    }
-  }
-  return true;
-}
-
-export function serializeFindingsToCsv(
-  findings: Array<ReferenceFinding & { split?: string }>
-): string {
-  const headers = [
-    'reference_finding_id',
-    'image_id',
-    'split',
-    'abnormality_tag',
-    'abnormality_status',
-    'finding_text',
-    'original_finding_text',
-    'status',
-    'boxes',
-    'box_scores',
-    'box_count',
-    'verification_status',
-    'consensus_status',
-    'final_reviewer_id',
-    'boxes_modified',
-    'doctor_note',
-    'updated_at',
-  ];
-
-  const lines = [headers.join(',')];
-
-  for (const f of findings) {
-    const modified = !boxesEqual(f.boxes, f.originalBoxes);
-    const effectiveStatus =
-      f.verificationStatus === 'verified'
-        ? modified
-          ? 'Verified_Adjusted'
-          : 'Verified'
-        : f.boxes.length === 0
-          ? 'Manual_Required'
-          : modified
-            ? 'Adjusted'
-            : f.csvStatus;
-
-    const boxesJson = f.boxes.length > 0 ? JSON.stringify(f.boxes) : '';
-    const scoresJson =
-      f.boxScores.some((s) => s !== null) ? JSON.stringify(f.boxScores) : '';
-
-    const cells = [
-      f.id,
-      f.imageId,
-      f.split ?? '',
-      f.abnormalityTag,
-      f.abnormalityStatus,
-      f.findingText,
-      f.originalFindingText,
-      effectiveStatus,
-      boxesJson,
-      scoresJson,
-      String(f.boxes.length),
-      f.verificationStatus,
-      f.consensusStatus,
-      f.finalReviewerId ?? '',
-      modified ? 'yes' : 'no',
-      f.doctorNote,
-      f.updatedAt,
-    ].map(escapeCsvCell);
-
-    lines.push(cells.join(','));
-  }
-
-  return '\uFEFF' + lines.join('\r\n');
 }

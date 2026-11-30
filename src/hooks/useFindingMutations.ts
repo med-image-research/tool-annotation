@@ -1,21 +1,17 @@
 'use client';
 
-import { useCallback, useEffect } from 'react';
+import { useCallback } from 'react';
+import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { mapAbnormalityTag } from '@/domain/abnormality';
 import {
-  keepPreviousData,
-  useMutation,
-  useQuery,
-  useQueryClient,
-  type QueryClient,
-} from '@tanstack/react-query';
-import { boxesEqual, mapAbnormalityTag } from '@/lib/csv';
-import { getXrayImageSrc } from '@/lib/imageUrl';
+  applyStatsDelta,
+  deriveCaseSummary,
+  evaluateFindingConsensus,
+} from '@/domain/consensus';
 import type {
   AuthUser,
-  CaseFilter,
   CaseSummary,
   CasesPagePayload,
-  ConsensusStatus,
   FindingMutationResponse,
   FindingPatchInput,
   FindingReview,
@@ -23,129 +19,9 @@ import type {
   VerificationStatus,
   XrayCase,
 } from '@/lib/types';
+import { workstationKeys } from './query-keys';
 
-export interface CasesQueryParams {
-  page: number;
-  limit: number;
-  filter: CaseFilter;
-  q: string;
-}
-
-export const workstationKeys = {
-  all: ['workstation'] as const,
-  casesRoot: () => ['workstation', 'cases'] as const,
-  casesPage: (params: CasesQueryParams) => ['workstation', 'cases', params] as const,
-  caseDetail: (imageId: string) => ['workstation', 'case', imageId] as const,
-};
-
-async function fetchCasesPage(params: CasesQueryParams): Promise<CasesPagePayload> {
-  const search = new URLSearchParams({
-    page: String(params.page),
-    limit: String(params.limit),
-    filter: params.filter,
-    q: params.q,
-  });
-  const res = await fetch(`/api/cases?${search.toString()}`);
-  if (!res.ok) throw new Error('Failed to fetch cases');
-  return res.json() as Promise<CasesPagePayload>;
-}
-
-async function fetchCaseDetail(imageId: string): Promise<XrayCase> {
-  const res = await fetch(`/api/cases/${encodeURIComponent(imageId)}`);
-  if (!res.ok) throw new Error('Failed to fetch case detail');
-  const data = (await res.json()) as { xrayCase: XrayCase };
-  return data.xrayCase;
-}
-
-function evaluateClientConsensus(reviews: FindingReview[]): {
-  consensusStatus: ConsensusStatus;
-  verificationStatus: VerificationStatus;
-  finalReviewerId: string | null;
-} {
-  const finalRev = reviews.find((r) => r.isFinalResolution || r.reviewerSlot === 3);
-  if (finalRev) {
-    return {
-      consensusStatus: 'resolved',
-      verificationStatus: finalRev.decision === 'approved' ? 'verified' : 'pending',
-      finalReviewerId: finalRev.userId,
-    };
-  }
-  const r1 = reviews.find((r) => r.reviewerSlot === 1);
-  const r2 = reviews.find((r) => r.reviewerSlot === 2);
-  if (!r1 && !r2) {
-    return { consensusStatus: 'pending', verificationStatus: 'pending', finalReviewerId: null };
-  }
-  if (!r1 || !r2) {
-    return { consensusStatus: 'partial', verificationStatus: 'pending', finalReviewerId: null };
-  }
-  const agreed =
-    r1.decision === r2.decision &&
-    r1.findingTextSnapshot.trim() === r2.findingTextSnapshot.trim() &&
-    r1.abnormalityTagSnapshot.trim() === r2.abnormalityTagSnapshot.trim() &&
-    boxesEqual(r1.boxesSnapshot, r2.boxesSnapshot);
-
-  if (agreed) {
-    return {
-      consensusStatus: 'agreed',
-      verificationStatus: r1.decision === 'approved' ? 'verified' : 'pending',
-      finalReviewerId: null,
-    };
-  }
-  return { consensusStatus: 'conflict', verificationStatus: 'pending', finalReviewerId: null };
-}
-
-export function deriveSummaryFromCase(c: XrayCase): CaseSummary {
-  const totalBboxes = c.findings.reduce((s, f) => s + f.boxes.length, 0);
-  const manualFindings = c.findings.filter((f) => f.boxes.length === 0).length;
-  const verifiedFindings = c.findings.filter(
-    (f) => f.verificationStatus === 'verified'
-  ).length;
-  const conflictFindings = c.findings.filter(
-    (f) => f.consensusStatus === 'conflict'
-  ).length;
-  const abnormalFindings = c.findings.filter(
-    (f) => f.abnormalityStatus === 'abnormal'
-  ).length;
-  const normalFindings = c.findings.filter(
-    (f) => f.abnormalityStatus === 'normal'
-  ).length;
-  const suspiciousFindings = c.findings.filter(
-    (f) => f.abnormalityStatus === 'suspicious'
-  ).length;
-  const uncertainFindings = c.findings.filter(
-    (f) => f.abnormalityStatus === 'uncertain'
-  ).length;
-
-  const consensusStatus: CaseSummary['consensusStatus'] =
-    conflictFindings > 0
-      ? 'conflict'
-      : c.findings.length > 0 && c.findings.every((f) => f.consensusStatus === 'resolved')
-        ? 'resolved'
-        : c.findings.length > 0 && verifiedFindings === c.findings.length
-          ? 'agreed'
-          : verifiedFindings > 0 || c.findings.some((f) => f.consensusStatus !== 'pending')
-            ? 'in_progress'
-            : 'pending';
-
-  return {
-    imageId: c.imageId,
-    split: c.split,
-    imageUrl: c.imageUrl,
-    previewText: c.previewText,
-    totalFindings: c.findings.length,
-    abnormalFindings,
-    normalFindings,
-    suspiciousFindings,
-    uncertainFindings,
-    manualFindings,
-    totalBboxes,
-    verifiedFindings,
-    conflictFindings,
-    consensusStatus,
-  };
-}
-
-function updateCasesPagesCacheWithSummary(
+function syncPagesCacheWithSummary(
   queryClient: QueryClient,
   nextSummary: CaseSummary
 ) {
@@ -156,89 +32,15 @@ function updateCasesPagesCacheWithSummary(
       const prev = old.cases.find((c) => c.imageId === nextSummary.imageId);
       if (!prev) return old;
 
-      const wasConflict = prev.consensusStatus === 'conflict' ? 1 : 0;
-      const nowConflict = nextSummary.consensusStatus === 'conflict' ? 1 : 0;
-      const wasResolved =
-        prev.consensusStatus === 'agreed' || prev.consensusStatus === 'resolved' ? 1 : 0;
-      const nowResolved =
-        nextSummary.consensusStatus === 'agreed' ||
-        nextSummary.consensusStatus === 'resolved'
-          ? 1
-          : 0;
-
       return {
         ...old,
         cases: old.cases.map((c) =>
           c.imageId === nextSummary.imageId ? nextSummary : c
         ),
-        stats: {
-          ...old.stats,
-          verifiedFindings:
-            old.stats.verifiedFindings +
-            (nextSummary.verifiedFindings - prev.verifiedFindings),
-          totalBboxes:
-            old.stats.totalBboxes + (nextSummary.totalBboxes - prev.totalBboxes),
-          manualFindings:
-            old.stats.manualFindings +
-            (nextSummary.manualFindings - prev.manualFindings),
-          conflictCases: old.stats.conflictCases + (nowConflict - wasConflict),
-          resolvedCases: old.stats.resolvedCases + (nowResolved - wasResolved),
-        },
+        stats: applyStatsDelta(old.stats, prev, nextSummary),
       };
     }
   );
-}
-
-export function useCasesPageQuery(
-  params: CasesQueryParams,
-  initialPage: CasesPagePayload
-) {
-  const isInitialQuery =
-    params.page === initialPage.page &&
-    params.limit === initialPage.limit &&
-    params.filter === 'all' &&
-    params.q === '';
-
-  return useQuery({
-    queryKey: workstationKeys.casesPage(params),
-    queryFn: () => fetchCasesPage(params),
-    initialData: isInitialQuery ? initialPage : undefined,
-    placeholderData: keepPreviousData,
-  });
-}
-
-export function useCaseDetailQuery(
-  imageId: string | null,
-  initialCase: XrayCase | null
-) {
-  return useQuery({
-    queryKey: workstationKeys.caseDetail(imageId ?? ''),
-    queryFn: () => fetchCaseDetail(imageId!),
-    enabled: Boolean(imageId),
-    initialData:
-      imageId && initialCase?.imageId === imageId ? initialCase : undefined,
-  });
-}
-
-export function usePrefetchAdjacentCases(
-  cases: CaseSummary[],
-  currentIndex: number
-) {
-  const queryClient = useQueryClient();
-
-  useEffect(() => {
-    if (currentIndex < 0) return;
-    const targets = [cases[currentIndex + 1], cases[currentIndex + 2]].filter(Boolean);
-    for (const target of targets) {
-      const img = new window.Image();
-      img.src = getXrayImageSrc(target.imageId);
-      void queryClient.prefetchQuery({
-        queryKey: workstationKeys.caseDetail(target.imageId),
-        queryFn: () => fetchCaseDetail(target.imageId),
-        staleTime: 60_000,
-      });
-    }
-  }, [cases, currentIndex, queryClient]);
 }
 
 export function useLocalFindingUpdater(imageId: string | null) {
@@ -255,7 +57,7 @@ export function useLocalFindingUpdater(imageId: string | null) {
             ...prev,
             findings: prev.findings.map((f) => (f.id === findingId ? updater(f) : f)),
           };
-          updateCasesPagesCacheWithSummary(queryClient, deriveSummaryFromCase(nextCase));
+          syncPagesCacheWithSummary(queryClient, deriveCaseSummary(nextCase));
           return nextCase;
         }
       );
@@ -345,7 +147,7 @@ export function useUpdateFindingMutation(currentUser: AuthUser) {
                 optRev,
               ].sort((a, b) => (a.reviewerSlot ?? 99) - (b.reviewerSlot ?? 99));
 
-              const evaluated = evaluateClientConsensus(nextReviews);
+              const evaluated = evaluateFindingConsensus(nextReviews);
               nextConsensus = evaluated.consensusStatus;
               nextVerification = evaluated.verificationStatus;
               nextFinalReviewer = evaluated.finalReviewerId;
@@ -369,12 +171,12 @@ export function useUpdateFindingMutation(currentUser: AuthUser) {
           }),
         };
 
-        const nextSummary = deriveSummaryFromCase(nextCase);
+        const nextSummary = deriveCaseSummary(nextCase);
         queryClient.setQueryData(workstationKeys.caseDetail(imageId), {
           ...nextCase,
           ...nextSummary,
         });
-        updateCasesPagesCacheWithSummary(queryClient, nextSummary);
+        syncPagesCacheWithSummary(queryClient, nextSummary);
       }
 
       return { previousCase, previousPages, imageId };
@@ -406,7 +208,7 @@ export function useUpdateFindingMutation(currentUser: AuthUser) {
         }
       );
       if (data.caseSummary) {
-        updateCasesPagesCacheWithSummary(queryClient, data.caseSummary);
+        syncPagesCacheWithSummary(queryClient, data.caseSummary);
       }
     },
   });
@@ -478,7 +280,7 @@ export function useVerifyCaseMutation(currentUser: AuthUser) {
               ...(f.reviews ?? []).filter((r) => r.userId !== currentUser.id),
               optRev,
             ].sort((a, b) => (a.reviewerSlot ?? 99) - (b.reviewerSlot ?? 99));
-            const evaluated = evaluateClientConsensus(nextReviews);
+            const evaluated = evaluateFindingConsensus(nextReviews);
 
             return {
               ...f,
@@ -491,12 +293,12 @@ export function useVerifyCaseMutation(currentUser: AuthUser) {
           }),
         };
 
-        const nextSummary = deriveSummaryFromCase(nextCase);
+        const nextSummary = deriveCaseSummary(nextCase);
         queryClient.setQueryData(workstationKeys.caseDetail(imageId), {
           ...nextCase,
           ...nextSummary,
         });
-        updateCasesPagesCacheWithSummary(queryClient, nextSummary);
+        syncPagesCacheWithSummary(queryClient, nextSummary);
       }
 
       return { previousCase, previousPages, imageId };
@@ -526,7 +328,7 @@ export function useVerifyCaseMutation(currentUser: AuthUser) {
         }
       );
       if (data.caseSummary) {
-        updateCasesPagesCacheWithSummary(queryClient, data.caseSummary);
+        syncPagesCacheWithSummary(queryClient, data.caseSummary);
       }
     },
   });

@@ -1,14 +1,15 @@
+import 'server-only';
 import crypto from 'node:crypto';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { cookies } from 'next/headers';
 import { getDb, hasDatabase } from '@/db';
 import { users } from '@/db/schema';
-import type { AuthUser, UserRole } from './types';
+import type { AuthUser, UserRole } from '@/lib/types';
 
 export const SESSION_COOKIE_NAME = 'vixray_session';
 const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 14;
 
-export const DEFAULT_SEED_USERS: Array<{
+const DEFAULT_SEED_USERS: Array<{
   id: string;
   username: string;
   displayName: string;
@@ -48,12 +49,6 @@ function getAuthSecret(): string {
     process.env.SESSION_SECRET?.trim() ||
     'vixray-local-dev-session-secret-change-in-prod'
   );
-}
-
-export function hashPassword(password: string): string {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
-  return `${salt}:${hash}`;
 }
 
 export function verifyPassword(password: string, storedHash: string): boolean {
@@ -239,12 +234,6 @@ export async function listPublicUsers(): Promise<AuthUser[]> {
       reviewerSlot: r.reviewerSlot,
     }));
   } catch {
-    return DEFAULT_SEED_USERS.map((u) => ({
-      id: u.id,
-      username: u.username,
-      displayName: u.displayName,
-      role: u.role,
-      reviewerSlot: u.reviewerSlot,
-    }));
+    return [];
   }
 }

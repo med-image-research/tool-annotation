@@ -1,7 +1,7 @@
 import type { NextRequest } from 'next/server';
-import { getSessionUser } from '@/lib/auth';
-import { updateFinding } from '@/lib/db';
 import type { BoundingBox, VerificationStatus } from '@/lib/types';
+import { getSessionUser } from '@/server/auth.service';
+import { updateFinding } from '@/server/findings.service';
 
 export async function PATCH(
   req: NextRequest,

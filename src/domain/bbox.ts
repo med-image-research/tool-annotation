@@ -1,4 +1,4 @@
-import type { BoundingBox } from './types';
+import type { BoundingBox } from '@/lib/types';
 
 export type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 
@@ -23,6 +23,56 @@ export function roundBox(b: BoundingBox): BoundingBox {
     Number(b[2].toFixed(4)),
     Number(b[3].toFixed(4)),
   ];
+}
+
+export function normalizeBox(raw: unknown): BoundingBox | null {
+  const arr = Array.isArray(raw)
+    ? raw
+    : raw &&
+        typeof raw === 'object' &&
+        'box' in raw &&
+        Array.isArray((raw as { box: unknown }).box)
+      ? (raw as { box: unknown[] }).box
+      : null;
+
+  if (!arr || (arr.length !== 4 && arr.length !== 5)) return null;
+  const nums = arr.slice(0, 4).map(Number);
+  if (nums.some((n) => !Number.isFinite(n))) return null;
+
+  const x1 = clamp01(Math.min(nums[0], nums[2]));
+  const y1 = clamp01(Math.min(nums[1], nums[3]));
+  const x2 = clamp01(Math.max(nums[0], nums[2]));
+  const y2 = clamp01(Math.max(nums[1], nums[3]));
+  if (x2 - x1 <= 0.001 || y2 - y1 <= 0.001) return null;
+
+  return roundBox([x1, y1, x2, y2]);
+}
+
+export function normalizeBoxScore(raw: unknown): number | null {
+  let val: unknown = null;
+  if (Array.isArray(raw) && raw.length >= 5) {
+    val = raw[4];
+  } else if (raw && typeof raw === 'object') {
+    const obj = raw as Record<string, unknown>;
+    val = obj.confidence ?? obj.score ?? obj.prob ?? null;
+  } else if (typeof raw === 'number') {
+    val = raw;
+  }
+  if (val === null || val === undefined || val === '') return null;
+  const n = Number(val);
+  if (!Number.isFinite(n)) return null;
+  const scaled = n > 1 && n <= 100 ? n / 100 : n;
+  return clamp01(Number(scaled.toFixed(4)));
+}
+
+export function boxesEqual(a: BoundingBox[], b: BoundingBox[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    for (let j = 0; j < 4; j++) {
+      if (Math.abs(a[i][j] - b[i][j]) > 0.0002) return false;
+    }
+  }
+  return true;
 }
 
 export function moveBox(initial: BoundingBox, dx: number, dy: number): BoundingBox {

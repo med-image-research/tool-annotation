@@ -1,6 +1,6 @@
 import { connection } from 'next/server';
-import { serializeFindingsToCsv } from '@/lib/csv';
-import { getAllFindingsForExport } from '@/lib/db';
+import { serializeFindingsToCsv } from '@/lib/csv-export';
+import { getAllFindingsForExport } from '@/server/findings.service';
 
 export async function GET() {
   await connection();

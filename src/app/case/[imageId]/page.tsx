@@ -3,8 +3,12 @@ import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { Workstation } from '@/components/Workstation';
 import { WorkstationLoading } from '@/components/WorkstationLoading';
-import { getSessionUser } from '@/lib/auth';
-import { DEFAULT_CASES_PAGE_SIZE, getCaseDetail, listCases } from '@/lib/db';
+import { getSessionUser } from '@/server/auth.service';
+import {
+  DEFAULT_CASES_PAGE_SIZE,
+  getCaseDetail,
+  listCases,
+} from '@/server/cases.service';
 
 async function CaseLoader({
   params,
