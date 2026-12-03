@@ -10,25 +10,16 @@ const DOCTOR_ACCOUNTS = [
     id: 'user1',
     label: 'Bác sĩ 1',
     desc: 'Kiểm duyệt độc lập',
-    accent:
-      'hover:border-cyan-400/60 hover:bg-cyan-500/15 focus-visible:ring-cyan-400/40',
-    dotColor: 'bg-cyan-400',
   },
   {
     id: 'user2',
     label: 'Bác sĩ 2',
     desc: 'Kiểm duyệt độc lập',
-    accent:
-      'hover:border-violet-400/60 hover:bg-violet-500/15 focus-visible:ring-violet-400/40',
-    dotColor: 'bg-violet-400',
   },
   {
     id: 'user3',
     label: 'Bác sĩ 3',
     desc: 'Chốt kết quả khi BS 1 & 2 trái ý kiến',
-    accent:
-      'hover:border-amber-400/60 hover:bg-amber-500/15 focus-visible:ring-amber-400/40',
-    dotColor: 'bg-amber-400',
   },
 ] as const;
 
@@ -63,15 +54,23 @@ export function LoginView() {
   };
 
   return (
-    <div className="relative min-h-dvh h-dvh w-full overflow-y-auto flex items-center justify-center p-4 bg-[#040814] text-slate-100">
+    <div
+      className="relative isolate min-h-dvh w-full overflow-hidden flex items-center justify-center px-5 py-10 bg-[#f5f8fb] text-slate-800"
+      style={{ colorScheme: 'light' }}
+    >
       <LoginCanvasBg />
 
-      <div className="relative z-10 w-full max-w-sm rounded-3xl border border-white/15 bg-slate-950/65 backdrop-blur-2xl shadow-[0_24px_80px_rgba(6,182,212,0.22)] p-7 sm:p-8">
-        <h1 className="text-2xl font-bold tracking-tight text-center mb-6 bg-gradient-to-r from-white via-cyan-200 to-violet-200 bg-clip-text text-transparent">
-          ViX-Ray
-        </h1>
+      <div className="relative z-10 w-full max-w-100 rounded-lg border border-sky-100 bg-white/95 shadow-[0_12px_48px_rgba(3,105,161,0.06)] p-7 sm:p-9">
+        <div className="mb-8 text-center">
+          <h1 className="text-[30px] font-semibold tracking-tight text-sky-800">
+            ViX-Ray
+          </h1>
+          <p className="mt-2 text-xs leading-relaxed text-slate-500">
+            Chọn tài khoản để tiếp tục.
+          </p>
+        </div>
 
-        <div className="space-y-3">
+        <div className="space-y-2.5" aria-busy={loadingId !== null}>
           {DOCTOR_ACCOUNTS.map((doc) => {
             const isLoading = loadingId === doc.id;
             return (
@@ -80,24 +79,21 @@ export function LoginView() {
                 type="button"
                 disabled={loadingId !== null}
                 onClick={() => void handleSelectDoctor(doc.id)}
-                className={`w-full group flex items-center justify-between gap-3 px-4 py-3.5 rounded-2xl border border-white/15 bg-white/6 text-left transition-all cursor-pointer disabled:opacity-60 focus:outline-none focus-visible:ring-2 ${doc.accent}`}
+                className="w-full group flex items-center justify-between gap-4 px-4 py-4 rounded-md border border-slate-200 bg-white text-left transition-colors duration-200 hover:border-sky-300 hover:bg-sky-50/60 cursor-pointer disabled:cursor-wait disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/30 focus-visible:ring-offset-2"
               >
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className={`w-2 h-2 rounded-full ${doc.dotColor}`} />
-                    <span className="text-sm font-semibold text-white">
-                      {doc.label}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-400 mt-0.5 truncate">
+                  <span className="text-sm font-medium text-slate-800">
+                    {doc.label}
+                  </span>
+                  <p className="text-xs leading-relaxed text-slate-500 mt-1">
                     {doc.desc}
                   </p>
                 </div>
 
                 {isLoading ? (
-                  <Loader2 className="w-4 h-4 text-cyan-300 animate-spin shrink-0" />
+                  <Loader2 className="w-4 h-4 text-sky-600 animate-spin motion-reduce:animate-none shrink-0" aria-label="Đang đăng nhập" />
                 ) : (
-                  <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition-all shrink-0" />
+                  <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-sky-600 transition-colors shrink-0" />
                 )}
               </button>
             );
@@ -105,7 +101,7 @@ export function LoginView() {
         </div>
 
         {error && (
-          <div className="mt-4 rounded-xl bg-rose-500/15 border border-rose-500/40 px-3.5 py-2.5 text-xs text-rose-200">
+          <div role="alert" className="mt-4 rounded-md bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-700">
             {error}
           </div>
         )}
