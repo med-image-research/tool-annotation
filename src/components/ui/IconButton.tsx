@@ -2,7 +2,7 @@
 
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 
-type IconButtonTone = 'default' | 'accent' | 'warning';
+type IconButtonTone = 'default' | 'accent' | 'warning' | 'danger';
 
 const TONE_CLASSES: Record<IconButtonTone, string> = {
   default:
@@ -11,6 +11,8 @@ const TONE_CLASSES: Record<IconButtonTone, string> = {
     'bg-[var(--accent-bg)] border-[var(--accent-border)] text-[var(--accent-text)]',
   warning:
     'bg-amber-500/15 border-amber-500/40 text-amber-600 dark:text-amber-300',
+  danger:
+    'bg-[var(--bg-control)] border-[var(--border-main)] text-[var(--text-secondary)] hover:text-rose-600 hover:border-rose-500/40 dark:hover:text-rose-400',
 };
 
 interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

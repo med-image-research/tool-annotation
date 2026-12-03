@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import { isAdjudicatorUser } from '@/domain/consensus';
 import type { AuthUser, XrayCase } from '@/lib/types';
-import type { CanvasTool, SelectedBoxRef } from '@/components/XrayCanvas';
+import type { CanvasTool, SelectedBoxRef } from '@/lib/canvas-types';
 
 interface WorkstationShortcutsOptions {
   currentCase: XrayCase | null;
@@ -15,7 +15,6 @@ interface WorkstationShortcutsOptions {
   onSetTool: (tool: CanvasTool) => void;
   onSelectBox: (ref: SelectedBoxRef | null) => void;
   onSelectFinding: (id: string) => void;
-  onToggleGhostOriginal: () => void;
   onToggleLabels: () => void;
   onToggleInvert: () => void;
   onToggleShortcuts: (open?: boolean) => void;
@@ -24,7 +23,6 @@ interface WorkstationShortcutsOptions {
   onVerifyAllAndNext: () => void;
   onStepHistory: (dir: 'undo' | 'redo') => void;
   onApproveFinding: (findingId: string, isFinal: boolean) => void;
-  onToggleVisibility: (findingId: string) => void;
   onDeleteBox: (findingId: string, boxIndex: number) => void;
 }
 
@@ -38,7 +36,6 @@ export function useWorkstationShortcuts({
   onSetTool,
   onSelectBox,
   onSelectFinding,
-  onToggleGhostOriginal,
   onToggleLabels,
   onToggleInvert,
   onToggleShortcuts,
@@ -47,7 +44,6 @@ export function useWorkstationShortcuts({
   onVerifyAllAndNext,
   onStepHistory,
   onApproveFinding,
-  onToggleVisibility,
   onDeleteBox,
 }: WorkstationShortcutsOptions) {
   useEffect(() => {
@@ -59,9 +55,14 @@ export function useWorkstationShortcuts({
     const onKeyDown = (e: KeyboardEvent) => {
       if (isTyping(e.target)) return;
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      const lower = e.key.toLowerCase();
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.shiftKey &&
+        (lower === 'z' || lower === 'y')
+      ) {
         e.preventDefault();
-        onStepHistory(e.shiftKey ? 'redo' : 'undo');
+        onStepHistory(lower === 'y' ? 'redo' : 'undo');
         return;
       }
 
@@ -84,11 +85,9 @@ export function useWorkstationShortcuts({
         return;
       }
 
-      const lower = e.key.toLowerCase();
       if (lower === 'v') onSetTool('select');
       else if (lower === 'b') onSetTool('draw');
       else if (lower === 'h') onSetTool('pan');
-      else if (lower === 'g') onToggleGhostOriginal();
       else if (lower === 'l') onToggleLabels();
       else if (lower === 'i') onToggleInvert();
       else if (e.key === '[') onPrevCase();
@@ -109,8 +108,6 @@ export function useWorkstationShortcuts({
         }
       } else if (e.key === '1' && activeFindingId) {
         onApproveFinding(activeFindingId, isAdjudicatorUser(currentUser));
-      } else if (e.key === '3' && activeFindingId) {
-        onToggleVisibility(activeFindingId);
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedBox) {
         e.preventDefault();
         onDeleteBox(selectedBox.findingId, selectedBox.boxIndex);
@@ -131,11 +128,9 @@ export function useWorkstationShortcuts({
     onSelectFinding,
     onSetTool,
     onStepHistory,
-    onToggleGhostOriginal,
     onToggleInvert,
     onToggleLabels,
     onToggleShortcuts,
-    onToggleVisibility,
     onVerifyAllAndNext,
     selectedBox,
     shortcutsOpen,

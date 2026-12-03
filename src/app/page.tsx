@@ -29,7 +29,7 @@ async function WorkstationLoader() {
     filter: initialFilter,
   });
   const firstId = initialPage.cases[0]?.imageId ?? null;
-  const initialCase = firstId ? await getCaseDetail(firstId) : null;
+  const initialCase = firstId ? await getCaseDetail(firstId, initialUser) : null;
 
   return (
     <Workstation

@@ -1,32 +1,29 @@
 'use client';
 
-import { useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isFindingRejectedByViewer } from '@/domain/consensus';
+import { filterInferencesByModel } from '@/domain/inferences';
 import { useCanvasDragSession } from '@/hooks/useCanvasDragSession';
 import { useCanvasViewport } from '@/hooks/useCanvasViewport';
 import { getFindingColor } from '@/lib/colors';
 import { getXrayImageSrc } from '@/lib/imageUrl';
-import type { BoundingBox, ReferenceFinding } from '@/lib/types';
+import type { AuthUser, BoundingBox, ModelInference, ReferenceFinding } from '@/lib/types';
+import type { CanvasTool, SelectedAiBoxRef, SelectedBoxRef } from '@/lib/canvas-types';
 import { CanvasToolbar } from './CanvasToolbar';
 import { CanvasBoxesOverlay } from './canvas/CanvasBoxesOverlay';
 
-export type CanvasTool = 'select' | 'draw' | 'pan';
-
-export interface SelectedBoxRef {
-  findingId: string;
-  boxIndex: number;
-}
-
 interface XrayCanvasProps {
   imageId: string;
+  currentUser?: AuthUser | null;
   findings: ReferenceFinding[];
   activeFindingId: string | null;
   selectedBox: SelectedBoxRef | null;
-  hiddenFindingIds: Set<string>;
-  soloFindingId: string | null;
+  hiddenInferenceIds: Set<number>;
+  inferences?: ModelInference[];
+  modelFilter?: string;
   tool: CanvasTool;
   showAllBoxes: boolean;
   showLabels: boolean;
-  showGhostOriginal: boolean;
   invertImage: boolean;
   brightness: number;
   contrast: number;
@@ -39,11 +36,10 @@ interface XrayCanvasProps {
     nextBox: BoundingBox,
     commit: boolean
   ) => void;
-  onAddBox: (findingId: string, newBox: BoundingBox) => void;
+  onAddBox: (findingId: string, newBox: BoundingBox, score?: number | null) => void;
   onDeleteBox: (findingId: string, boxIndex: number) => void;
   onToggleShowAllBoxes: () => void;
   onToggleLabels: () => void;
-  onToggleGhostOriginal: () => void;
   onToggleInvert: () => void;
   onBrightnessChange: (val: number) => void;
   onContrastChange: (val: number) => void;
@@ -52,15 +48,16 @@ interface XrayCanvasProps {
 
 export function XrayCanvas({
   imageId,
+  currentUser,
   findings,
   activeFindingId,
   selectedBox,
-  hiddenFindingIds,
-  soloFindingId,
+  hiddenInferenceIds,
+  inferences,
+  modelFilter = 'both',
   tool,
   showAllBoxes,
   showLabels,
-  showGhostOriginal,
   invertImage,
   brightness,
   contrast,
@@ -72,7 +69,6 @@ export function XrayCanvas({
   onDeleteBox,
   onToggleShowAllBoxes,
   onToggleLabels,
-  onToggleGhostOriginal,
   onToggleInvert,
   onBrightnessChange,
   onContrastChange,
@@ -104,6 +100,33 @@ export function XrayCanvas({
       ? 'select'
       : tool;
 
+  const [selectedAiBox, setSelectedAiBox] = useState<SelectedAiBoxRef | null>(null);
+
+  const handleSelectBox = useCallback(
+    (ref: SelectedBoxRef | null) => {
+      setSelectedAiBox(null);
+      onSelectBox(ref);
+    },
+    [onSelectBox]
+  );
+
+  const handleSelectAiBox = useCallback(
+    (ref: SelectedAiBoxRef | null) => {
+      setSelectedAiBox(ref);
+      if (ref) onSelectBox(null);
+    },
+    [onSelectBox]
+  );
+
+  useEffect(() => {
+    if (!selectedAiBox) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedAiBox(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedAiBox]);
+
   const {
     cursorNorm,
     setCursorNorm,
@@ -116,12 +139,13 @@ export function XrayCanvas({
     handleStartResizeBox,
   } = useCanvasDragSession({
     findings,
-    activeFindingId,
+    activeFindingId: activeFinding?.id ?? activeFindingId,
+    canDrawActive,
     effectiveTool,
     transform,
     setTransform,
     eventToNorm,
-    onSelectBox,
+    onSelectBox: handleSelectBox,
     onSelectFinding,
     onUpdateBox,
     onAddBox,
@@ -129,10 +153,29 @@ export function XrayCanvas({
 
   const visibleFindings = useMemo(() => {
     if (!showAllBoxes) return [];
-    return findings.filter((f) =>
-      soloFindingId ? f.id === soloFindingId : !hiddenFindingIds.has(f.id)
+    return findings;
+  }, [findings, showAllBoxes]);
+
+  const isActiveRejected = activeFinding
+    ? isFindingRejectedByViewer(activeFinding, currentUser)
+    : false;
+
+  const visibleInferences = useMemo(() => {
+    if (!showAllBoxes || !activeFinding || isActiveRejected) return [];
+    return filterInferencesByModel(inferences, modelFilter).filter(
+      (inf) =>
+        inf.findingId === activeFinding.id &&
+        inf.predictedBoxes.length > 0 &&
+        !hiddenInferenceIds.has(inf.id)
     );
-  }, [findings, hiddenFindingIds, showAllBoxes, soloFindingId]);
+  }, [
+    activeFinding,
+    hiddenInferenceIds,
+    inferences,
+    isActiveRejected,
+    modelFilter,
+    showAllBoxes,
+  ]);
 
   const activeColor = activeFinding ? getFindingColor(activeFinding.rfIndex) : getFindingColor(0);
 
@@ -141,13 +184,29 @@ export function XrayCanvas({
   const displayH = naturalSize.h * transform.scale;
 
   const selectedBoxCoords = useMemo(() => {
-    if (!selectedBox) return null;
+    if (selectedBox) {
+      return (
+        findings.find((item) => item.id === selectedBox.findingId)?.boxes[
+          selectedBox.boxIndex
+        ] ?? null
+      );
+    }
+    if (selectedAiBox) {
+      return (
+        visibleInferences.find((inf) => inf.id === selectedAiBox.inferenceId)
+          ?.predictedBoxes[selectedAiBox.boxIndex]?.box ?? null
+      );
+    }
+    return null;
+  }, [findings, selectedAiBox, selectedBox, visibleInferences]);
+
+  const selectedAiModelName = useMemo(() => {
+    if (selectedBox || !selectedAiBox) return null;
     return (
-      findings.find((item) => item.id === selectedBox.findingId)?.boxes[
-        selectedBox.boxIndex
-      ] ?? null
+      visibleInferences.find((inf) => inf.id === selectedAiBox.inferenceId)
+        ?.modelName ?? null
     );
-  }, [findings, selectedBox]);
+  }, [selectedAiBox, selectedBox, visibleInferences]);
 
   const cursorClass =
     effectiveTool === 'pan'
@@ -159,7 +218,7 @@ export function XrayCanvas({
         : 'cursor-default';
 
   return (
-    <section className="flex-1 min-w-0 flex flex-col bg-[var(--bg-viewport)] relative">
+    <section className="flex-1 min-w-0 min-h-0 flex flex-col bg-[var(--bg-viewport)] relative overflow-hidden">
       <CanvasToolbar
         tool={effectiveTool}
         canDraw={canDrawActive}
@@ -167,7 +226,6 @@ export function XrayCanvas({
         zoomPercent={zoomPercent}
         showAllBoxes={showAllBoxes}
         showLabels={showLabels}
-        showGhostOriginal={showGhostOriginal}
         invertImage={invertImage}
         brightness={brightness}
         contrast={contrast}
@@ -177,7 +235,6 @@ export function XrayCanvas({
         onFit={handleFit}
         onToggleShowAllBoxes={onToggleShowAllBoxes}
         onToggleLabels={onToggleLabels}
-        onToggleGhostOriginal={onToggleGhostOriginal}
         onToggleInvert={onToggleInvert}
         onBrightnessChange={onBrightnessChange}
         onContrastChange={onContrastChange}
@@ -247,14 +304,21 @@ export function XrayCanvas({
                 activeFinding={activeFinding}
                 activeColor={activeColor}
                 selectedBox={selectedBox}
+                selectedAiBox={selectedAiBox}
+                canApplyAiBox={canDrawActive}
                 effectiveTool={effectiveTool}
-                showAllBoxes={showAllBoxes}
                 showLabels={showLabels}
-                showGhostOriginal={showGhostOriginal}
                 drawPreviewBox={drawPreviewBox}
+                visibleInferences={visibleInferences}
                 onStartMoveBox={handleStartMoveBox}
                 onStartResizeBox={handleStartResizeBox}
                 onDeleteBox={onDeleteBox}
+                onSelectAiBox={handleSelectAiBox}
+                onApplyAiBox={(box, score) => {
+                  if (!activeFinding) return;
+                  setSelectedAiBox(null);
+                  onAddBox(activeFinding.id, box, score);
+                }}
               />
             )}
           </div>
@@ -292,25 +356,22 @@ export function XrayCanvas({
         )}
       </div>
 
-      <div className="h-8 px-3 border-t border-[var(--border-main)] bg-[var(--bg-subpanel)] flex items-center justify-between text-[11px] text-[var(--text-secondary)] shrink-0">
-        <div className="flex items-center gap-3 font-mono">
-          <span>{naturalSize.w > 0 ? `${naturalSize.w}×${naturalSize.h}px` : '—'}</span>
+      <div className="h-8 px-3 border-t border-[var(--border-main)] bg-[var(--bg-subpanel)] flex items-center gap-3 text-[11px] text-[var(--text-secondary)] shrink-0 overflow-hidden">
+        <div className="flex items-center gap-3 font-mono min-w-0 whitespace-nowrap">
+          <span className="shrink-0">
+            {naturalSize.w > 0 ? `${naturalSize.w}×${naturalSize.h}px` : '—'}
+          </span>
           {cursorNorm && (
-            <span>
+            <span className="shrink-0">
               xy: ({cursorNorm.x.toFixed(3)}, {cursorNorm.y.toFixed(3)})
             </span>
           )}
           {selectedBoxCoords && (
-            <span className="text-[var(--accent-text)] hidden md:inline">
-              box: [{selectedBoxCoords.map((n) => n.toFixed(3)).join(', ')}]
+            <span className="text-[var(--accent-text)] truncate">
+              {selectedAiModelName ? `box (${selectedAiModelName})` : 'box'}: [
+              {selectedBoxCoords.map((n) => n.toFixed(3)).join(', ')}]
             </span>
           )}
-        </div>
-        <div className="hidden lg:flex items-center gap-3 text-[11px] text-[var(--text-muted)]">
-          <span>Cuộn: Zoom</span>
-          <span>Space+Kéo: Di chuyển</span>
-          <span>1: Phù hợp</span>
-          <span>Del: Xóa box</span>
         </div>
       </div>
     </section>

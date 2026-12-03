@@ -25,12 +25,12 @@
 - `3`: Ẩn hoặc hiện khung của finding đang chọn
 - `[` / `]`: Chuyển ca trước hoặc ca tiếp theo
 - `Ctrl + Enter`: Xác nhận toàn bộ finding của ca hiện tại và sang ca tiếp theo
-- `Ctrl + Z` / `Ctrl + Shift + Z`: Hoàn tác hoặc làm lại thao tác chỉnh khung
+- `Ctrl + Z` / `Ctrl + Y`: Hoàn tác hoặc làm lại thao tác chỉnh khung
 - `Delete`: Xóa khung đang chọn
 
 ## Chạy ở máy cá nhân
 
-Dữ liệu khởi tạo đọc từ `data/ViX-Ray_PreAnnotated.csv`. Khi chạy ở máy cá nhân chưa cấu hình database, mọi thay đổi được lưu vào `data/annotations-store.json` và ảnh đọc từ biến `LOCAL_IMAGES_DIR` trong `.env.local`.
+Dữ liệu khởi tạo đọc từ `data/ViX-Ray_Cleaned_5400.csv`. Khi chạy ở máy cá nhân chưa cấu hình database, mọi thay đổi được lưu vào `data/cases-store.json` và `data/findings-store.json` và ảnh đọc từ biến `LOCAL_IMAGES_DIR` trong `.env.local`.
 
 ```bash
 pnpm install
@@ -45,10 +45,29 @@ Mở [http://localhost:3000](http://localhost:3000).
 
 - Tạo project trên Neon ở khu vực **Singapore** để giảm độ trễ từ Việt Nam.
 - Lấy đường dẫn kết nối **Pooled connection string** và gán vào biến môi trường `DATABASE_URL` trên Vercel.
-- Lần chạy đầu tiên, hệ thống tự tạo bảng trong `sql/schema.sql` và nạp dữ liệu từ `data/ViX-Ray_PreAnnotated.csv`.
+- Chạy `pnpm db:sync` để tạo bảng trong `sql/schema.sql` và nạp dữ liệu từ `data/ViX-Ray_Cleaned_5400.csv`.
 - Trong phần cấu hình của Vercel, chọn Function Region là **Singapore** để khớp vị trí với Neon.
 
 ### 2. Lưu trữ ảnh X-quang
 
 - **Khuyên dùng khi có nhiều ảnh**: Đưa ảnh lên **Azure Blob Storage**, **Cloudflare R2** hoặc **Cloudinary** rồi gán đường dẫn container hoặc thư mục ảnh vào biến `NEXT_PUBLIC_IMAGE_CDN_BASE_URL` trên Vercel. Nếu dùng Azure với link SAS có tham số truy vấn phía sau, hệ thống tự giữ nguyên phần SAS token khi ghép tên file. Với Cloudinary, cần giữ nguyên tên file gốc làm Public ID và dùng đường dẫn ảnh gốc để không bị nén làm giảm độ nét phim.
 - **Chạy thử nhanh với 99 ảnh trong CSV**: Chạy `pnpm sync:images` để chép 99 ảnh vào `public/xrays`, sau đó đặt `NEXT_PUBLIC_IMAGE_CDN_BASE_URL=/xrays` trên Vercel.
+
+## Kiểm tra chất lượng và cấu trúc code
+
+```bash
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+- `src/domain/`: logic thuần cho bounding box, consensus, thống kê và cập nhật optimistic; không phụ thuộc React hay database.
+- `src/shared/`: bộ đọc CSV và chuẩn hóa bbox dùng chung giữa ứng dụng TypeScript và script Node; JavaScript có JSDoc và bật kiểm tra kiểu.
+- `scripts/lib/`: đọc cấu hình, chuẩn bị dữ liệu Colab và ghi inference. Thay thế batch chạy trong một transaction để giữ dữ liệu cũ nếu ghi lỗi.
+- `src/hooks/`: điều phối tương tác, mutation và cache. `finding-cache.ts` dùng chung việc snapshot, cập nhật và rollback cache.
+- `src/server/`: truy vấn, mapping và lưu dữ liệu. Xác nhận cả ca nằm trong `case-verification.service.ts`; điều kiện lọc SQL nằm trong `cases.filters.ts`.
+- `src/components/`: giao diện; component chỉ phục vụ một tính năng được đặt cùng thư mục tính năng đó.
+- `tests/`: kiểm tra thống kê, review, rollback cache và lưu local bằng Node test runner, không cần thêm dependency. Lệnh `typecheck` kiểm tra kiểu riêng vì test runner chỉ chuyển đổi TypeScript để thực thi.
+
+Chế độ local tuần tự hóa thao tác đọc–sửa–ghi trong một Node process và dùng file tạm trước khi thay thế file lưu trữ. Hai file JSON không tạo thành một transaction khi process bị dừng giữa lúc ghi; dùng PostgreSQL khi cần chạy nhiều process hoặc nhiều instance. Test lưu local chạy trong thư mục tạm, không sửa dataset của ứng dụng.

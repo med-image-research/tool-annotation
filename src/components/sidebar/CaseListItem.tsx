@@ -13,20 +13,26 @@ import type { CaseSummary } from '@/lib/types';
 interface CaseListItemProps {
   caseItem: CaseSummary;
   active: boolean;
+  isAdjudicator?: boolean;
+  modelFilter?: string;
   onSelect: (imageId: string) => void;
 }
 
 export const CaseListItem = memo(function CaseListItem({
   caseItem: c,
   active,
+  isAdjudicator = false,
+  modelFilter = 'both',
   onSelect,
 }: CaseListItemProps) {
   const isVerified =
     c.consensusStatus === 'agreed' ||
     c.consensusStatus === 'resolved' ||
     (c.totalFindings > 0 && c.verifiedFindings === c.totalFindings);
-  const isConflict = c.consensusStatus === 'conflict';
+  const isConflict = isAdjudicator && c.consensusStatus === 'conflict';
   const abnormalTotal = c.abnormalFindings + c.suspiciousFindings;
+  const displayBoxCount =
+    modelFilter === 'off' ? c.totalBboxes : (c.aiBboxes ?? c.totalBboxes);
 
   return (
     <button
@@ -70,7 +76,7 @@ export const CaseListItem = memo(function CaseListItem({
       </p>
 
       <div className="mt-1.5 flex items-center flex-wrap gap-1">
-        {c.conflictFindings > 0 && (
+        {isAdjudicator && c.conflictFindings > 0 && (
           <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-semibold bg-amber-500/18 text-amber-700 dark:text-amber-300 border border-amber-500/40">
             {c.conflictFindings} trái ý kiến
           </span>
@@ -85,9 +91,16 @@ export const CaseListItem = memo(function CaseListItem({
             {c.normalFindings} bình thường
           </span>
         )}
-        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-mono bg-[var(--bg-control)] text-[var(--text-secondary)] border border-[var(--border-main)]">
+        <span
+          title={
+            modelFilter === 'off'
+              ? 'Số BBox bác sĩ đã lưu'
+              : `Số BBox dự đoán theo model đang chọn (${modelFilter === 'both' ? 'Cả 2' : modelFilter})`
+          }
+          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-mono bg-[var(--bg-control)] text-[var(--text-secondary)] border border-[var(--border-main)]"
+        >
           <Box className="w-2.5 h-2.5 text-sky-500" />
-          {c.totalBboxes}
+          {displayBoxCount}
         </span>
       </div>
     </button>

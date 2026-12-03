@@ -1,10 +1,14 @@
 import 'server-only';
 import { asc, eq, sql } from 'drizzle-orm';
 import { getDb, hasDatabase } from '@/db';
-import { cases, findingReviews, referenceFindings, users } from '@/db/schema';
+import { cases, findingReviews, modelInferences, referenceFindings, users } from '@/db/schema';
 import { mapAbnormalityTag } from '@/domain/abnormality';
 import { normalizeBox, normalizeBoxScore } from '@/domain/bbox';
-import { evaluateFindingConsensus, isAdjudicatorUser, mergeFindingReview } from '@/domain/consensus';
+import {
+  isAdjudicatorUser,
+  mergeFindingReview,
+  projectFindingForViewer,
+} from '@/domain/consensus';
 import type {
   AuthUser,
   BoundingBox,
@@ -13,14 +17,15 @@ import type {
   FindingPatchInput,
   FindingReview,
   ReferenceFinding,
-  VerificationStatus,
 } from '@/lib/types';
 import { recomputeCaseSummaryInDb } from './cases.service';
 import {
+  deleteLocalFinding,
   getLocalFindingsForExport,
   updateLocalFinding,
-  verifyLocalCaseFindings,
 } from './local-store';
+import { clearsRequiredBoxes, resolveReviewDecisionForPatch } from '@/domain/finding-review';
+import { upsertFindingReview } from './reviews.repository';
 import { mapFindingEntity, mapReviewJoinRow } from './mappers';
 
 export async function updateFinding(
@@ -58,6 +63,92 @@ export async function updateFinding(
   const current = mapFindingEntity(existingRows[0]);
   let reviews = existingRevRows.map(mapReviewJoinRow);
 
+  if (user && !isAdjudicatorUser(user)) {
+    const existingMyRev = reviews.find((r) => r.userId === user.id);
+    const baseBoxes = existingMyRev ? existingMyRev.boxesSnapshot : [];
+    const baseScores = existingMyRev
+      ? existingMyRev.boxesSnapshot.map((_, i) => current.boxScores[i] ?? null)
+      : [];
+    const baseText =
+      existingMyRev?.findingTextSnapshot || current.originalFindingText || current.findingText;
+    const baseTag = existingMyRev?.abnormalityTagSnapshot || current.abnormalityTag;
+    const baseNote = existingMyRev?.note ?? '';
+    const baseDecision = existingMyRev?.decision ?? 'draft';
+
+    const myBoxes = sanitizedBoxes ?? baseBoxes;
+    const myScores =
+      patch.boxScores !== undefined
+        ? myBoxes.map((_, i) => normalizeBoxScore(patch.boxScores?.[i] ?? null))
+        : sanitizedBoxes !== undefined
+          ? myBoxes.map((_, i) => baseScores[i] ?? null)
+          : baseScores;
+    const myText =
+      patch.findingText !== undefined ? patch.findingText.trim() || baseText : baseText;
+    const mappedTag =
+      patch.abnormalityTag !== undefined
+        ? mapAbnormalityTag(patch.abnormalityTag)
+        : mapAbnormalityTag(baseTag);
+    const myNote = patch.doctorNote !== undefined ? patch.doctorNote : baseNote;
+    const myDecision = resolveReviewDecisionForPatch(
+      patch,
+      baseDecision,
+      { boxes: myBoxes, abnormalityStatus: mappedTag.status },
+      baseDecision
+    );
+
+    const myReview: FindingReview = {
+      id: existingMyRev?.id ?? 0,
+      findingId: id,
+      imageId: current.imageId,
+      userId: user.id,
+      username: user.username,
+      displayName: user.displayName,
+      reviewerSlot: user.reviewerSlot,
+      decision: myDecision,
+      findingTextSnapshot: myText,
+      abnormalityTagSnapshot: mappedTag.tag,
+      boxesSnapshot: myBoxes,
+      note: myNote,
+      isFinalResolution: false,
+      updatedAt: nowIso,
+    };
+
+    const merged = mergeFindingReview(reviews, myReview);
+    reviews = merged.reviews;
+
+    const shouldSyncGroundTruth = merged.consensusStatus === 'agreed';
+    const updateValues: Partial<typeof referenceFindings.$inferInsert> = {
+      verificationStatus: merged.verificationStatus,
+      consensusStatus: merged.consensusStatus,
+      finalReviewerId: merged.finalReviewerId,
+      updatedAt: now,
+    };
+    if (shouldSyncGroundTruth) {
+      updateValues.boxes = myBoxes;
+      updateValues.boxScores = myScores;
+      updateValues.boxCount = myBoxes.length;
+      updateValues.findingText = myText;
+      updateValues.abnormalityTag = mappedTag.tag;
+      updateValues.abnormalityStatus = mappedTag.status;
+      updateValues.doctorNote = myNote;
+    }
+
+    const [updatedRows] = await Promise.all([
+      db
+        .update(referenceFindings)
+        .set(updateValues)
+        .where(eq(referenceFindings.id, id))
+        .returning(),
+      upsertFindingReview(myReview, now),
+    ]);
+
+    const caseSummary = await recomputeCaseSummaryInDb(current.imageId, null);
+    const updated = mapFindingEntity(updatedRows[0]);
+    updated.boxScores = myScores;
+    updated.reviews = reviews;
+    return { finding: projectFindingForViewer(updated, user), caseSummary };
+  }
+
   const nextBoxes = sanitizedBoxes ?? current.boxes;
   const nextScores =
     patch.boxScores !== undefined
@@ -84,16 +175,35 @@ export async function updateFinding(
   let nextFinalReviewerId = current.finalReviewerId;
   let resolvedByUserId: string | null = null;
 
+  const existingR3 = user ? reviews.find((r) => r.userId === user.id) : undefined;
+  const emptiedAbnormalBoxes = clearsRequiredBoxes(patch, {
+    boxes: nextBoxes,
+    abnormalityStatus: mappedTag.status,
+  });
   const shouldUpsertReview = Boolean(
-    user && (patch.reviewDecision !== undefined || patch.isFinalResolution)
+    user &&
+      (patch.reviewDecision !== undefined ||
+        patch.isFinalResolution ||
+        (emptiedAbnormalBoxes && existingR3?.decision === 'approved'))
   );
-  const decision = patch.reviewDecision ?? 'approved';
+  const decision = resolveReviewDecisionForPatch(
+    patch,
+    existingR3?.decision,
+    { boxes: nextBoxes, abnormalityStatus: mappedTag.status },
+    'approved'
+  );
+  if (!user && emptiedAbnormalBoxes && patch.verificationStatus === undefined) {
+    nextVerification = 'pending';
+  }
   const isFinal = Boolean(
-    user && (patch.isFinalResolution || isAdjudicatorUser(user))
+    user &&
+      decision !== 'draft' &&
+      (patch.isFinalResolution || isAdjudicatorUser(user))
   );
 
+  let nextReview: FindingReview | undefined;
   if (shouldUpsertReview && user) {
-    const nextReview: FindingReview = {
+    nextReview = {
       id: reviews.find((r) => r.userId === user.id)?.id ?? 0,
       findingId: id,
       imageId: current.imageId,
@@ -135,35 +245,9 @@ export async function updateFinding(
     .where(eq(referenceFindings.id, id))
     .returning();
 
-  const upsertReviewPromise =
-    shouldUpsertReview && user
-      ? db
-          .insert(findingReviews)
-          .values({
-            findingId: id,
-            imageId: current.imageId,
-            userId: user.id,
-            decision,
-            findingTextSnapshot: nextFindingText,
-            abnormalityTagSnapshot: mappedTag.tag,
-            boxesSnapshot: nextBoxes,
-            note: nextDoctorNote,
-            isFinalResolution: isFinal,
-            updatedAt: now,
-          })
-          .onConflictDoUpdate({
-            target: [findingReviews.findingId, findingReviews.userId],
-            set: {
-              decision,
-              findingTextSnapshot: nextFindingText,
-              abnormalityTagSnapshot: mappedTag.tag,
-              boxesSnapshot: nextBoxes,
-              note: nextDoctorNote,
-              isFinalResolution: isFinal,
-              updatedAt: now,
-            },
-          })
-      : Promise.resolve();
+  const upsertReviewPromise = nextReview
+    ? upsertFindingReview(nextReview, now)
+    : Promise.resolve();
 
   const [updatedRows] = await Promise.all([updateFindingPromise, upsertReviewPromise]);
   const caseSummary = await recomputeCaseSummaryInDb(current.imageId, resolvedByUserId);
@@ -173,164 +257,28 @@ export async function updateFinding(
   return { finding: updated, caseSummary };
 }
 
-export async function verifyCaseFindings(
-  imageId: string,
-  verificationStatus: VerificationStatus,
-  user?: AuthUser | null
-): Promise<{ findings: ReferenceFinding[]; caseSummary: CaseSummary | null }> {
-  const now = new Date();
-  const nowIso = now.toISOString();
-
+export async function deleteFinding(
+  id: string
+): Promise<{ imageId: string; caseSummary: CaseSummary | null } | null> {
   if (!hasDatabase()) {
-    return verifyLocalCaseFindings(imageId, verificationStatus, nowIso);
+    return deleteLocalFinding(id);
   }
 
   const db = getDb();
-  const [currentRows, existingRevRows] = await Promise.all([
-    db
-      .select()
-      .from(referenceFindings)
-      .where(eq(referenceFindings.imageId, imageId))
-      .orderBy(asc(referenceFindings.rfIndex), asc(referenceFindings.id)),
-    db
-      .select({
-        review: findingReviews,
-        username: users.username,
-        displayName: users.displayName,
-        reviewerSlot: users.reviewerSlot,
-      })
-      .from(findingReviews)
-      .innerJoin(users, eq(users.id, findingReviews.userId))
-      .where(eq(findingReviews.imageId, imageId)),
-  ]);
+  const [target] = await db
+    .select({ id: referenceFindings.id, imageId: referenceFindings.imageId })
+    .from(referenceFindings)
+    .where(eq(referenceFindings.id, id))
+    .limit(1);
 
-  const currentFindings = currentRows.map((r) => mapFindingEntity(r));
+  if (!target) return null;
 
-  if (user && currentFindings.length > 0) {
-    const decision = verificationStatus === 'verified' ? 'approved' : 'rejected';
-    const isFinal = isAdjudicatorUser(user);
+  await db.delete(modelInferences).where(eq(modelInferences.findingId, id));
+  await db.delete(referenceFindings).where(eq(referenceFindings.id, id));
 
-    const byFinding = new Map<string, FindingReview[]>();
-    for (const r of existingRevRows) {
-      const mapped = mapReviewJoinRow(r);
-      const arr = byFinding.get(mapped.findingId) ?? [];
-      arr.push(mapped);
-      byFinding.set(mapped.findingId, arr);
-    }
-
-    const reviewValues = currentFindings.map((f) => {
-      const nextRev: FindingReview = {
-        id: 0,
-        findingId: f.id,
-        imageId,
-        userId: user.id,
-        username: user.username,
-        displayName: user.displayName,
-        reviewerSlot: user.reviewerSlot,
-        decision,
-        findingTextSnapshot: f.findingText,
-        abnormalityTagSnapshot: f.abnormalityTag,
-        boxesSnapshot: f.boxes,
-        note: f.doctorNote,
-        isFinalResolution: isFinal,
-        updatedAt: nowIso,
-      };
-      const merged = mergeFindingReview(byFinding.get(f.id) ?? [], nextRev);
-      byFinding.set(f.id, merged.reviews);
-
-      return {
-        findingId: f.id,
-        imageId,
-        userId: user.id,
-        decision,
-        findingTextSnapshot: f.findingText,
-        abnormalityTagSnapshot: f.abnormalityTag,
-        boxesSnapshot: f.boxes,
-        note: f.doctorNote,
-        isFinalResolution: isFinal,
-        updatedAt: now,
-      };
-    });
-
-    const rfPayload = JSON.stringify(
-      currentFindings.map((f) => {
-        const evaluated = evaluateFindingConsensus(byFinding.get(f.id) ?? []);
-        return {
-          id: f.id,
-          verification_status: evaluated.verificationStatus,
-          consensus_status: evaluated.consensusStatus,
-          final_reviewer_id: evaluated.finalReviewerId,
-        };
-      })
-    );
-
-    await Promise.all([
-      db
-        .insert(findingReviews)
-        .values(reviewValues)
-        .onConflictDoUpdate({
-          target: [findingReviews.findingId, findingReviews.userId],
-          set: {
-            decision: sql`excluded.decision`,
-            findingTextSnapshot: sql`excluded.finding_text_snapshot`,
-            abnormalityTagSnapshot: sql`excluded.abnormality_tag_snapshot`,
-            boxesSnapshot: sql`excluded.boxes_snapshot`,
-            note: sql`excluded.note`,
-            isFinalResolution: sql`excluded.is_final_resolution`,
-            updatedAt: now,
-          },
-        }),
-      db.execute(sql`
-        UPDATE reference_findings rf
-        SET
-          verification_status = x.verification_status,
-          consensus_status = x.consensus_status,
-          final_reviewer_id = x.final_reviewer_id,
-          updated_at = ${nowIso}::timestamptz
-        FROM jsonb_to_recordset(${rfPayload}::jsonb) AS x(
-          id text,
-          verification_status text,
-          consensus_status text,
-          final_reviewer_id text
-        )
-        WHERE rf.id = x.id
-      `),
-    ]);
-
-    const [updatedRows, caseSummary] = await Promise.all([
-      db
-        .select()
-        .from(referenceFindings)
-        .where(eq(referenceFindings.imageId, imageId))
-        .orderBy(asc(referenceFindings.rfIndex), asc(referenceFindings.id)),
-      recomputeCaseSummaryInDb(imageId, isFinal ? user.id : null),
-    ]);
-
-    const findings = updatedRows.map((r) => {
-      const f = mapFindingEntity(r);
-      f.reviews = byFinding.get(f.id) ?? [];
-      return f;
-    });
-
-    return { findings, caseSummary };
-  }
-
-  await db
-    .update(referenceFindings)
-    .set({ verificationStatus, updatedAt: now })
-    .where(eq(referenceFindings.imageId, imageId));
-
-  const [updatedRows, caseSummary] = await Promise.all([
-    db
-      .select()
-      .from(referenceFindings)
-      .where(eq(referenceFindings.imageId, imageId))
-      .orderBy(asc(referenceFindings.rfIndex), asc(referenceFindings.id)),
-    recomputeCaseSummaryInDb(imageId),
-  ]);
-
+  const caseSummary = await recomputeCaseSummaryInDb(target.imageId);
   return {
-    findings: updatedRows.map((r) => mapFindingEntity(r)),
+    imageId: target.imageId,
     caseSummary,
   };
 }
@@ -347,7 +295,6 @@ export async function getAllFindingsForExport(): Promise<
     .select({
       finding: referenceFindings,
       split: cases.split,
-      imageUrl: cases.imageUrl,
     })
     .from(referenceFindings)
     .innerJoin(cases, eq(cases.imageId, referenceFindings.imageId))
@@ -358,7 +305,7 @@ export async function getAllFindingsForExport(): Promise<
     );
 
   return rows.map((r) => ({
-    ...mapFindingEntity(r.finding, r.imageUrl),
+    ...mapFindingEntity(r.finding),
     split: r.split,
   }));
 }

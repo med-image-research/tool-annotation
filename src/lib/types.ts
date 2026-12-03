@@ -52,7 +52,7 @@ export interface FindingReview {
   username: string;
   displayName: string;
   reviewerSlot: number | null;
-  decision: 'approved' | 'rejected';
+  decision: 'approved' | 'rejected' | 'draft';
   findingTextSnapshot: string;
   abnormalityTagSnapshot: string;
   boxesSnapshot: BoundingBox[];
@@ -74,20 +74,29 @@ export interface PredictedBox {
   label?: string;
 }
 
+export interface InferenceRunMeta {
+  runId?: string;
+  gpu?: string;
+  batchSize?: number;
+  quantization?: string;
+  computeDtype?: string;
+  timingType?: string;
+}
+
 export interface ModelInference {
   id: number;
+  runId: string | null;
   imageId: string;
   findingId: string | null;
   runBatchId: string;
   modelName: string;
   modelVersion: string;
   predictedFinding: string;
-  predictedAbnormality: string;
   predictedBoxes: PredictedBox[];
+  latencyMs: number | null;
+  rawOutput: unknown;
+  runMeta?: InferenceRunMeta | null;
   isSelected: boolean;
-  isStarred: boolean;
-  evaluatedBy: string | null;
-  evalNote: string;
   createdAt: string;
 }
 
@@ -96,21 +105,17 @@ export interface ReferenceFinding {
   imageId: string;
   rfLabel: string;
   rfIndex: number;
-  imageUrl: string;
   findingText: string;
   originalFindingText: string;
   abnormalityTag: string;
   abnormalityStatus: AbnormalityStatus;
-  csvStatus: string;
   boxes: BoundingBox[];
   boxScores: (number | null)[];
-  originalBoxes: BoundingBox[];
   boxCount: number;
   verificationStatus: VerificationStatus;
   consensusStatus: ConsensusStatus;
   finalReviewerId: string | null;
   doctorNote: string;
-  impressionRelevancePrior: 'yes' | 'no';
   updatedAt: string;
   reviews?: FindingReview[];
 }
@@ -118,7 +123,6 @@ export interface ReferenceFinding {
 export interface CaseSummary {
   imageId: string;
   split: string;
-  imageUrl: string;
   previewText: string;
   totalFindings: number;
   abnormalFindings: number;
@@ -127,6 +131,7 @@ export interface CaseSummary {
   uncertainFindings: number;
   manualFindings: number;
   totalBboxes: number;
+  aiBboxes?: number;
   verifiedFindings: number;
   conflictFindings: number;
   consensusStatus: CaseConsensusStatus;
@@ -136,8 +141,6 @@ export interface XrayCase extends CaseSummary {
   rawFindingText: string;
   rawImpressionText: string;
   atomicImpression: AtomicImpressionItem[];
-  findingStats: string;
-  impressionStats: string;
   findings: ReferenceFinding[];
   inferences?: ModelInference[];
 }
@@ -153,6 +156,8 @@ export interface DatasetStats {
   conflictCases: number;
   resolvedCases: number;
   totalBboxes: number;
+  aiBboxes: number;
+  availableModels?: string[];
   manualFindings: number;
 }
 
@@ -171,7 +176,7 @@ export interface FindingPatchInput {
   abnormalityTag?: string;
   verificationStatus?: VerificationStatus;
   doctorNote?: string;
-  reviewDecision?: 'approved' | 'rejected';
+  reviewDecision?: 'approved' | 'rejected' | 'draft';
   isFinalResolution?: boolean;
 }
 

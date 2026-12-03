@@ -1,4 +1,3 @@
-import { boxesEqual } from '@/domain/bbox';
 import type { ReferenceFinding } from './types';
 
 function escapeCsvCell(value: string): string {
@@ -26,7 +25,6 @@ export function serializeFindingsToCsv(
     'verification_status',
     'consensus_status',
     'final_reviewer_id',
-    'boxes_modified',
     'doctor_note',
     'updated_at',
   ];
@@ -34,17 +32,12 @@ export function serializeFindingsToCsv(
   const lines = [headers.join(',')];
 
   for (const f of findings) {
-    const modified = !boxesEqual(f.boxes, f.originalBoxes);
     const effectiveStatus =
       f.verificationStatus === 'verified'
-        ? modified
-          ? 'Verified_Adjusted'
-          : 'Verified'
+        ? 'Verified'
         : f.boxes.length === 0
           ? 'Manual_Required'
-          : modified
-            ? 'Adjusted'
-            : f.csvStatus;
+          : 'Annotated';
 
     const boxesJson = f.boxes.length > 0 ? JSON.stringify(f.boxes) : '';
     const scoresJson = f.boxScores.some((s) => s !== null)
@@ -66,7 +59,6 @@ export function serializeFindingsToCsv(
       f.verificationStatus,
       f.consensusStatus,
       f.finalReviewerId ?? '',
-      modified ? 'yes' : 'no',
       f.doctorNote,
       f.updatedAt,
     ].map(escapeCsvCell);

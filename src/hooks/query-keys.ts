@@ -5,6 +5,7 @@ export interface CasesQueryParams {
   limit: number;
   filter: CaseFilter;
   q: string;
+  model?: string;
 }
 
 export const workstationKeys = {
@@ -22,6 +23,7 @@ export async function fetchCasesPageApi(
     limit: String(params.limit),
     filter: params.filter,
     q: params.q,
+    model: params.model ?? 'both',
   });
   const res = await fetch(`/api/cases?${search.toString()}`);
   if (!res.ok) throw new Error('Failed to fetch cases');

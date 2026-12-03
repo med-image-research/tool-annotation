@@ -1,18 +1,24 @@
+import { isFindingMissingRequiredBoxes } from './finding-review';
+import { mapAbnormalityTag } from './abnormality';
 import { boxesEqual } from './bbox';
 import type {
   AuthUser,
-  CaseSummary,
   ConsensusStatus,
-  DatasetStats,
   FindingReview,
+  ReferenceFinding,
   VerificationStatus,
-  XrayCase,
 } from '@/lib/types';
 
 export function isAdjudicatorUser(
   user?: Pick<AuthUser, 'role' | 'reviewerSlot'> | null
 ): boolean {
   return Boolean(user && (user.role === 'adjudicator' || user.reviewerSlot === 3));
+}
+
+export function isCommittedDecision(
+  decision?: FindingReview['decision'] | null
+): decision is 'approved' | 'rejected' {
+  return decision === 'approved' || decision === 'rejected';
 }
 
 export function mergeFindingReview(
@@ -40,7 +46,9 @@ export function evaluateFindingConsensus(reviews: FindingReview[]): {
   verificationStatus: VerificationStatus;
   finalReviewerId: string | null;
 } {
-  const finalRev = reviews.find((r) => r.isFinalResolution || r.reviewerSlot === 3);
+  const finalRev = reviews.find(
+    (r) => (r.isFinalResolution || r.reviewerSlot === 3) && isCommittedDecision(r.decision)
+  );
   if (finalRev) {
     return {
       consensusStatus: 'resolved',
@@ -49,8 +57,8 @@ export function evaluateFindingConsensus(reviews: FindingReview[]): {
     };
   }
 
-  const r1 = reviews.find((r) => r.reviewerSlot === 1);
-  const r2 = reviews.find((r) => r.reviewerSlot === 2);
+  const r1 = reviews.find((r) => r.reviewerSlot === 1 && isCommittedDecision(r.decision));
+  const r2 = reviews.find((r) => r.reviewerSlot === 2 && isCommittedDecision(r.decision));
 
   if (!r1 && !r2) {
     return { consensusStatus: 'pending', verificationStatus: 'pending', finalReviewerId: null };
@@ -77,94 +85,77 @@ export function evaluateFindingConsensus(reviews: FindingReview[]): {
   return { consensusStatus: 'conflict', verificationStatus: 'pending', finalReviewerId: null };
 }
 
-export function deriveCaseSummary(
-  c: Pick<XrayCase, 'imageId' | 'split' | 'imageUrl' | 'previewText' | 'findings'>
-): CaseSummary {
-  const totalBboxes = c.findings.reduce((s, f) => s + f.boxes.length, 0);
-  const manualFindings = c.findings.filter((f) => f.boxes.length === 0).length;
-  const verifiedFindings = c.findings.filter(
-    (f) => f.verificationStatus === 'verified'
-  ).length;
-  const conflictFindings = c.findings.filter(
-    (f) => f.consensusStatus === 'conflict'
-  ).length;
-  const abnormalFindings = c.findings.filter(
-    (f) => f.abnormalityStatus === 'abnormal'
-  ).length;
-  const normalFindings = c.findings.filter(
-    (f) => f.abnormalityStatus === 'normal'
-  ).length;
-  const suspiciousFindings = c.findings.filter(
-    (f) => f.abnormalityStatus === 'suspicious'
-  ).length;
-  const uncertainFindings = c.findings.filter(
-    (f) => f.abnormalityStatus === 'uncertain'
-  ).length;
+export function projectFindingForViewer(
+  finding: ReferenceFinding,
+  viewerUser?: Pick<AuthUser, 'id' | 'role' | 'reviewerSlot'> | null
+): ReferenceFinding {
+  if (!viewerUser || isAdjudicatorUser(viewerUser)) {
+    return finding;
+  }
 
-  const agreedOrResolved = c.findings.filter(
-    (f) => f.consensusStatus === 'agreed' || f.consensusStatus === 'resolved'
-  ).length;
+  const myReview = (finding.reviews ?? []).find((r) => r.userId === viewerUser.id);
+  const baseText = finding.originalFindingText || finding.findingText;
 
-  const consensusStatus: CaseSummary['consensusStatus'] =
-    conflictFindings > 0
-      ? 'conflict'
-      : c.findings.length > 0 && c.findings.every((f) => f.consensusStatus === 'resolved')
-        ? 'resolved'
-        : c.findings.length > 0 &&
-            (agreedOrResolved === c.findings.length ||
-              verifiedFindings === c.findings.length)
-          ? 'agreed'
-          : verifiedFindings > 0 || c.findings.some((f) => f.consensusStatus !== 'pending')
-            ? 'in_progress'
-            : 'pending';
+  if (!myReview) {
+    const mappedBase = mapAbnormalityTag(finding.abnormalityTag);
+    return {
+      ...finding,
+      findingText: baseText,
+      abnormalityTag: mappedBase.tag,
+      abnormalityStatus: mappedBase.status,
+      boxes: [],
+      boxScores: [],
+      boxCount: 0,
+      doctorNote: '',
+      verificationStatus: 'pending',
+      consensusStatus: 'pending',
+      finalReviewerId: null,
+      reviews: [],
+    };
+  }
+
+  const nextTag = myReview.abnormalityTagSnapshot || finding.abnormalityTag;
+  const mapped = mapAbnormalityTag(nextTag);
+  const nextBoxes = myReview.boxesSnapshot;
+  const nextScores = nextBoxes.map((_, i) => finding.boxScores?.[i] ?? null);
+  const committed = isCommittedDecision(myReview.decision);
 
   return {
-    imageId: c.imageId,
-    split: c.split,
-    imageUrl: c.imageUrl,
-    previewText: c.previewText,
-    totalFindings: c.findings.length,
-    abnormalFindings,
-    normalFindings,
-    suspiciousFindings,
-    uncertainFindings,
-    manualFindings,
-    totalBboxes,
-    verifiedFindings,
-    conflictFindings,
-    consensusStatus,
+    ...finding,
+    findingText: myReview.findingTextSnapshot || baseText,
+    abnormalityTag: mapped.tag,
+    abnormalityStatus: mapped.status,
+    boxes: nextBoxes,
+    boxScores: nextScores,
+    boxCount: nextBoxes.length,
+    doctorNote: myReview.note,
+    verificationStatus: myReview.decision === 'approved' ? 'verified' : 'pending',
+    consensusStatus: committed ? 'partial' : 'pending',
+    finalReviewerId: null,
+    reviews: [myReview],
   };
 }
 
-export function applyStatsDelta(
-  prevStats: DatasetStats,
-  prevSummary: CaseSummary,
-  nextSummary: CaseSummary
-): DatasetStats {
-  const wasConflict = prevSummary.consensusStatus === 'conflict' ? 1 : 0;
-  const nowConflict = nextSummary.consensusStatus === 'conflict' ? 1 : 0;
-  const wasResolved =
-    prevSummary.consensusStatus === 'agreed' ||
-    prevSummary.consensusStatus === 'resolved'
-      ? 1
-      : 0;
-  const nowResolved =
-    nextSummary.consensusStatus === 'agreed' ||
-    nextSummary.consensusStatus === 'resolved'
-      ? 1
-      : 0;
+export function findFindingMissingBoxes(
+  findings: readonly ReferenceFinding[],
+  user?: Pick<AuthUser, 'id'> | null
+): ReferenceFinding | undefined {
+  return findings.find((finding) => {
+    if (!isFindingMissingRequiredBoxes(finding)) return false;
+    const review = user ? finding.reviews?.find((r) => r.userId === user.id) : undefined;
+    return review?.decision !== 'rejected';
+  });
+}
 
-  return {
-    ...prevStats,
-    verifiedFindings:
-      prevStats.verifiedFindings +
-      (nextSummary.verifiedFindings - prevSummary.verifiedFindings),
-    totalBboxes:
-      prevStats.totalBboxes + (nextSummary.totalBboxes - prevSummary.totalBboxes),
-    manualFindings:
-      prevStats.manualFindings +
-      (nextSummary.manualFindings - prevSummary.manualFindings),
-    conflictCases: prevStats.conflictCases + (nowConflict - wasConflict),
-    resolvedCases: prevStats.resolvedCases + (nowResolved - wasResolved),
-  };
+export function isFindingRejectedByViewer(
+  finding: ReferenceFinding,
+  viewer?: Pick<AuthUser, 'id' | 'role' | 'reviewerSlot'> | null
+): boolean {
+  if (!viewer) return false;
+  return (finding.reviews ?? []).some((review) => {
+    const belongsToViewer = isAdjudicatorUser(viewer)
+      ? review.isFinalResolution || review.reviewerSlot === 3
+      : review.userId === viewer.id;
+    return belongsToViewer && review.decision === 'rejected';
+  });
 }

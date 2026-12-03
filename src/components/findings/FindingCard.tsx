@@ -1,69 +1,80 @@
 'use client';
 
-import { memo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Check,
-  Crosshair,
-  Eye,
-  EyeOff,
   Pencil,
   ShieldCheck,
+  Trash2,
 } from 'lucide-react';
 import { isAbnormalFocus } from '@/domain/abnormality';
+import { isAdjudicatorUser, isFindingRejectedByViewer } from '@/domain/consensus';
+import { filterInferencesByModel } from '@/domain/inferences';
 import { getFindingColor } from '@/lib/colors';
-import type { AuthUser, FindingReview, ReferenceFinding } from '@/lib/types';
-import type { SelectedBoxRef } from '../XrayCanvas';
+import type {
+  AuthUser,
+  FindingReview,
+  ModelInference,
+  ReferenceFinding,
+} from '@/lib/types';
+import type { SelectedBoxRef } from '@/lib/canvas-types';
 import { AbnormalityBadge } from '../ui/AbnormalityBadge';
 import { IconButton } from '../ui/IconButton';
 import { FindingBoxPills } from './FindingBoxPills';
 import { FindingEditor } from './FindingEditor';
+import { FindingInferencesBar } from './FindingInferencesBar';
 import { FindingReviewBar } from './FindingReviewBar';
 
 interface FindingCardProps {
   finding: ReferenceFinding;
   currentUser: AuthUser | null;
   isActive: boolean;
-  isHidden: boolean;
-  isSolo: boolean;
   noteExpanded: boolean;
   selectedBox: SelectedBoxRef | null;
+  inferences?: ModelInference[];
+  modelFilter?: string;
+  hiddenInferenceIds: Set<number>;
+  isDeleting?: boolean;
   onSelect: () => void;
   onSelectBox: (ref: SelectedBoxRef) => void;
   onStartDraw: () => void;
   onDeleteBox: (boxIndex: number) => void;
-  onResetOriginal: () => void;
-  onToggleVisibility: () => void;
-  onToggleSolo: () => void;
+  onToggleInferenceVisibility: (inferenceId: number) => void;
   onEditFindingText: (findingText: string, abnormalityTag: string) => void;
-  onReview: (decision: 'approved' | 'rejected', isFinalResolution?: boolean) => void;
+  onDeleteFinding: () => void;
+  onReview: (decision: 'approved' | 'rejected' | 'draft', isFinalResolution?: boolean) => void;
   onAdoptReview: (review: FindingReview) => void;
   onToggleNote: () => void;
   onUpdateNote: (note: string) => void;
+  onApplyInference?: (inference: ModelInference) => void;
 }
 
 export const FindingCard = memo(function FindingCard({
   finding,
   currentUser,
   isActive,
-  isHidden,
-  isSolo,
   noteExpanded,
   selectedBox,
+  inferences = [],
+  modelFilter = 'both',
+  hiddenInferenceIds,
+  isDeleting = false,
   onSelect,
   onSelectBox,
   onStartDraw,
   onDeleteBox,
-  onResetOriginal,
-  onToggleVisibility,
-  onToggleSolo,
+  onToggleInferenceVisibility,
   onEditFindingText,
+  onDeleteFinding,
   onReview,
   onAdoptReview,
   onToggleNote,
   onUpdateNote,
+  onApplyInference,
 }: FindingCardProps) {
   const [editing, setEditing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const color = getFindingColor(finding.rfIndex);
   const abnormal = isAbnormalFocus(finding.abnormalityStatus);
   const isVerified = finding.verificationStatus === 'verified';
@@ -73,6 +84,12 @@ export const FindingCard = memo(function FindingCard({
     finding.originalFindingText &&
       finding.findingText.trim() !== finding.originalFindingText.trim()
   );
+  const rejectedByViewer = isFindingRejectedByViewer(finding, currentUser);
+  const displayedInferences = useMemo(
+    () => filterInferencesByModel(inferences, modelFilter),
+    [inferences, modelFilter]
+  );
+  const hasInferenceControls = Boolean(onApplyInference && displayedInferences.length > 0);
 
   return (
     <div
@@ -85,7 +102,7 @@ export const FindingCard = memo(function FindingCard({
             : abnormal
               ? 'bg-[var(--bg-card)] border-rose-500/30 hover:border-rose-500/55'
               : 'bg-[var(--bg-card)] border-[var(--border-main)] hover:border-[var(--border-strong)]'
-      } ${isHidden ? 'opacity-65' : ''}`}
+      }`}
     >
       <div className="flex">
         <div
@@ -125,7 +142,7 @@ export const FindingCard = memo(function FindingCard({
               {isVerified && !isResolved && (
                 <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35 shrink-0">
                   <Check className="w-2.5 h-2.5" />
-                  Đã duyệt
+                  Xác nhận
                 </span>
               )}
 
@@ -138,27 +155,46 @@ export const FindingCard = memo(function FindingCard({
 
             <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
               <IconButton
-                onClick={() => setEditing(true)}
+                onClick={() => {
+                  setConfirmDelete(false);
+                  setEditing(true);
+                }}
                 title="Chỉnh sửa nội dung Finding & nhãn"
               >
                 <Pencil className="w-3.5 h-3.5" />
               </IconButton>
 
-              <IconButton
-                tone={isSolo ? 'accent' : 'default'}
-                onClick={onToggleSolo}
-                title={isSolo ? 'Tắt chế độ chỉ xem finding này' : 'Chỉ hiện BBox của riêng finding này'}
-              >
-                <Crosshair className="w-3.5 h-3.5" />
-              </IconButton>
-
-              <IconButton
-                tone={isHidden ? 'warning' : 'default'}
-                onClick={onToggleVisibility}
-                title={isHidden ? 'Hiện BBox của finding này' : 'Ẩn BBox của finding này'}
-              >
-                {isHidden ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-              </IconButton>
+              {confirmDelete ? (
+                <div className="inline-flex items-center gap-1 pl-1.5 pr-1 py-0.5 rounded-md bg-rose-500/12 border border-rose-500/35 text-[10.5px]">
+                  <button
+                    type="button"
+                    disabled={isDeleting}
+                    onClick={() => {
+                      onDeleteFinding();
+                      setConfirmDelete(false);
+                    }}
+                    className="px-1.5 py-0.5 rounded bg-rose-600 text-white font-semibold hover:bg-rose-500 disabled:opacity-50"
+                  >
+                    {isDeleting ? 'Đang xóa...' : 'Xóa'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isDeleting}
+                    onClick={() => setConfirmDelete(false)}
+                    className="px-1 py-0.5 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  >
+                    Hủy
+                  </button>
+                </div>
+              ) : (
+                <IconButton
+                  tone="danger"
+                  onClick={() => setConfirmDelete(true)}
+                  title="Xóa Finding này"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </IconButton>
+              )}
             </div>
           </div>
 
@@ -183,17 +219,34 @@ export const FindingCard = memo(function FindingCard({
             finding={finding}
             color={color}
             selectedBox={selectedBox}
+            hasInferences={hasInferenceControls}
             onSelectFinding={onSelect}
             onSelectBox={onSelectBox}
             onStartDraw={onStartDraw}
             onDeleteBox={onDeleteBox}
-            onResetOriginal={onResetOriginal}
           />
+
+          {onApplyInference && (
+            <FindingInferencesBar
+              inferences={displayedInferences}
+              allowApply={finding.abnormalityStatus !== 'normal'}
+              appliedBoxes={finding.boxes}
+              rejectedByViewer={rejectedByViewer}
+              hiddenInferenceIds={hiddenInferenceIds}
+              onSelectFinding={onSelect}
+              onToggleInferenceVisibility={onToggleInferenceVisibility}
+              onApplyInference={onApplyInference}
+              onReopenFromReject={() =>
+                onReview('draft', isAdjudicatorUser(currentUser))
+              }
+            />
+          )}
 
           <FindingReviewBar
             finding={finding}
             currentUser={currentUser}
             noteExpanded={noteExpanded}
+            showReopenAction={!hasInferenceControls}
             onReview={onReview}
             onAdoptReview={onAdoptReview}
             onToggleNote={onToggleNote}

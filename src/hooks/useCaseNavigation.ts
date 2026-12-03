@@ -13,6 +13,7 @@ interface UseCaseNavigationOptions {
   limit: number;
   filter: CaseFilter;
   debouncedQuery: string;
+  modelFilter?: string;
   setPage: (p: number) => void;
   onSelectImageId: (id: string) => void;
   onResetCaseUiState: (cachedFirstFindingId: string | null) => void;
@@ -26,6 +27,7 @@ export function useCaseNavigation({
   limit,
   filter,
   debouncedQuery,
+  modelFilter = 'both',
   setPage,
   onSelectImageId,
   onResetCaseUiState,
@@ -82,7 +84,13 @@ export function useCaseNavigation({
 
   const loadPageAndSelectEdge = useCallback(
     async (targetPage: number, pickLast: boolean) => {
-      const params = { page: targetPage, limit, filter, q: debouncedQuery };
+      const params = {
+        page: targetPage,
+        limit,
+        filter,
+        q: debouncedQuery,
+        model: modelFilter,
+      };
       setPage(targetPage);
       const data = await queryClient.fetchQuery({
         queryKey: workstationKeys.casesPage(params),
@@ -93,7 +101,7 @@ export function useCaseNavigation({
         selectCase(target.imageId);
       }
     },
-    [debouncedQuery, filter, limit, queryClient, selectCase, setPage]
+    [debouncedQuery, filter, limit, modelFilter, queryClient, selectCase, setPage]
   );
 
   const goPrevCase = useCallback(async () => {

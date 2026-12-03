@@ -3,12 +3,14 @@
 import { useEffect, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { ChevronLeft, ChevronRight, Loader2, Search, X } from 'lucide-react';
+import { isAdjudicatorUser } from '@/domain/consensus';
 import { formatCount } from '@/lib/format';
-import type { CaseFilter, CaseSummary, DatasetStats } from '@/lib/types';
+import type { AuthUser, CaseFilter, CaseSummary, DatasetStats } from '@/lib/types';
 import { CaseListItem } from './sidebar/CaseListItem';
 
 interface CaseSidebarProps {
   width: number;
+  currentUser: AuthUser | null;
   cases: CaseSummary[];
   totalMatched: number;
   page: number;
@@ -16,6 +18,7 @@ interface CaseSidebarProps {
   stats: DatasetStats;
   selectedImageId: string | null;
   filter: CaseFilter;
+  modelFilter?: string;
   searchQuery: string;
   loadingList: boolean;
   onFilterChange: (f: CaseFilter) => void;
@@ -36,6 +39,7 @@ const FILTER_TABS: { id: CaseFilter; label: string; title?: string }[] = [
 
 export function CaseSidebar({
   width,
+  currentUser,
   cases,
   totalMatched,
   page,
@@ -43,6 +47,7 @@ export function CaseSidebar({
   stats,
   selectedImageId,
   filter,
+  modelFilter = 'both',
   searchQuery,
   loadingList,
   onFilterChange,
@@ -101,7 +106,9 @@ export function CaseSidebar({
         </div>
 
         <div className="flex flex-wrap gap-1">
-          {FILTER_TABS.map((tab) => {
+          {FILTER_TABS.filter(
+            (tab) => tab.id !== 'conflict' || isAdjudicatorUser(currentUser)
+          ).map((tab) => {
             const active = filter === tab.id;
             const isConflictTab = tab.id === 'conflict' && stats.conflictCases > 0;
             return (
@@ -186,6 +193,8 @@ export function CaseSidebar({
                   <CaseListItem
                     caseItem={c}
                     active={c.imageId === selectedImageId}
+                    isAdjudicator={isAdjudicatorUser(currentUser)}
+                    modelFilter={modelFilter}
                     onSelect={onSelectCase}
                   />
                 </div>

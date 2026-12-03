@@ -1,9 +1,7 @@
 import 'server-only';
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import { mapAbnormalityTag } from '@/domain/abnormality';
-import { deriveCaseSummary } from '@/domain/consensus';
-import { parseCleaned5400Csv } from '@/lib/csv-reader';
+import { normalizeBoxScore } from '@/domain/bbox';
+import { deriveCaseSummary, deriveDatasetStats } from '@/domain/case-summary';
 import type {
   BoundingBox,
   CaseFilter,
@@ -17,104 +15,24 @@ import type {
   VerificationStatus,
   XrayCase,
 } from '@/lib/types';
+import { clearsRequiredBoxes } from '@/domain/finding-review';
+import { mutateLocalStore, readLocalStore } from './local-store.persistence';
 
-const CLEANED_CSV_PATH = path.join(process.cwd(), 'data', 'ViX-Ray_Cleaned_5400.csv');
-const PRE_CSV_PATH = path.join(process.cwd(), 'data', 'ViX-Ray_PreAnnotated.csv');
-const LOCAL_CASES_PATH = path.join(process.cwd(), 'data', 'cases-store.json');
-const LOCAL_FINDINGS_PATH = path.join(process.cwd(), 'data', 'findings-store.json');
-
-let localWriteChain: Promise<void> = Promise.resolve();
-
-async function ensureLocalSeed(): Promise<{
-  cases: XrayCase[];
-  findings: ReferenceFinding[];
-}> {
-  try {
-    const [cRaw, fRaw] = await Promise.all([
-      fs.readFile(LOCAL_CASES_PATH, 'utf-8'),
-      fs.readFile(LOCAL_FINDINGS_PATH, 'utf-8'),
-    ]);
-    const localCases = JSON.parse(cRaw) as XrayCase[];
-    const localFindings = JSON.parse(fRaw) as ReferenceFinding[];
-    if (Array.isArray(localCases) && localCases.length > 0 && Array.isArray(localFindings)) {
-      return { cases: localCases, findings: localFindings };
-    }
-  } catch {
-  }
-
-  const cleanedText = await fs.readFile(CLEANED_CSV_PATH, 'utf-8');
-  let preText: string | undefined;
-  try {
-    preText = await fs.readFile(PRE_CSV_PATH, 'utf-8');
-  } catch {
-  }
-  const parsed = parseCleaned5400Csv(cleanedText, preText);
-  const findingsByImg = new Map<string, ReferenceFinding[]>();
-  for (const f of parsed.findings) {
-    const arr = findingsByImg.get(f.imageId) ?? [];
-    arr.push(f);
-    findingsByImg.set(f.imageId, arr);
-  }
-  const fullCases: XrayCase[] = parsed.cases.map((c) => ({
-    ...c,
-    findings: findingsByImg.get(c.imageId) ?? [],
-  }));
-
-  try {
-    await fs.writeFile(LOCAL_CASES_PATH, JSON.stringify(fullCases), 'utf-8');
-    await fs.writeFile(LOCAL_FINDINGS_PATH, JSON.stringify(parsed.findings), 'utf-8');
-  } catch {
-  }
-
-  return { cases: fullCases, findings: parsed.findings };
-}
-
-async function writeLocalStore(
+function updateCaseSummary(
   localCases: XrayCase[],
-  localFindings: ReferenceFinding[]
-): Promise<void> {
-  localWriteChain = localWriteChain.then(async () => {
-    const tmpC = `${LOCAL_CASES_PATH}.tmp`;
-    const tmpF = `${LOCAL_FINDINGS_PATH}.tmp`;
-    await fs.writeFile(tmpC, JSON.stringify(localCases), 'utf-8');
-    await fs.rename(tmpC, LOCAL_CASES_PATH);
-    await fs.writeFile(tmpF, JSON.stringify(localFindings), 'utf-8');
-    await fs.rename(tmpF, LOCAL_FINDINGS_PATH);
-  });
-  return localWriteChain;
+  imageId: string,
+  findings: ReferenceFinding[]
+): CaseSummary | null {
+  const index = localCases.findIndex((c) => c.imageId === imageId);
+  if (index < 0) return null;
+  const summary = deriveCaseSummary({ ...localCases[index], findings });
+  localCases[index] = { ...localCases[index], ...summary, findings };
+  return summary;
 }
 
 export async function getLocalStats(): Promise<DatasetStats> {
-  const { cases: localCases, findings: localFindings } = await ensureLocalSeed();
-  const manualFindings = localFindings.filter((f) => f.boxes.length === 0).length;
-  return localCases.reduce<DatasetStats>(
-    (acc, c) => {
-      acc.totalCases++;
-      acc.totalFindings += c.totalFindings;
-      acc.abnormalFindings += c.abnormalFindings;
-      acc.normalFindings += c.normalFindings;
-      acc.suspiciousFindings += c.suspiciousFindings;
-      acc.uncertainFindings += c.uncertainFindings;
-      acc.verifiedFindings += c.verifiedFindings;
-      acc.totalBboxes += c.totalBboxes;
-      if (c.consensusStatus === 'conflict') acc.conflictCases++;
-      if (c.consensusStatus === 'agreed' || c.consensusStatus === 'resolved') acc.resolvedCases++;
-      return acc;
-    },
-    {
-      totalCases: 0,
-      totalFindings: 0,
-      abnormalFindings: 0,
-      normalFindings: 0,
-      suspiciousFindings: 0,
-      uncertainFindings: 0,
-      verifiedFindings: 0,
-      conflictCases: 0,
-      resolvedCases: 0,
-      totalBboxes: 0,
-      manualFindings,
-    }
-  );
+  const { cases } = await readLocalStore();
+  return deriveDatasetStats(cases);
 }
 
 export async function listLocalCases(params: {
@@ -124,7 +42,7 @@ export async function listLocalCases(params: {
   split: SplitFilter;
   q: string;
 }): Promise<CasesPagePayload> {
-  const { cases: localCases } = await ensureLocalSeed();
+  const { cases: localCases } = await readLocalStore();
   const qLower = params.q.toLowerCase();
   const offset = (params.page - 1) * params.limit;
 
@@ -162,7 +80,7 @@ export async function listLocalCases(params: {
     return true;
   });
 
-  const stats = await getLocalStats();
+  const stats = deriveDatasetStats(localCases);
   return {
     cases: filtered.slice(offset, offset + params.limit),
     totalMatched: filtered.length,
@@ -173,7 +91,7 @@ export async function listLocalCases(params: {
 }
 
 export async function getLocalCaseDetail(imageId: string): Promise<XrayCase | null> {
-  const { cases: localCases, findings: localFindings } = await ensureLocalSeed();
+  const { cases: localCases, findings: localFindings } = await readLocalStore();
   const c = localCases.find((item) => item.imageId === imageId);
   if (!c) return null;
   return {
@@ -190,41 +108,51 @@ export async function updateLocalFinding(
   sanitizedBoxes: BoundingBox[] | undefined,
   nowIso: string
 ): Promise<FindingMutationResponse | null> {
-  const { cases: localCases, findings: localFindings } = await ensureLocalSeed();
-  const targetIdx = localFindings.findIndex((f) => f.id === id);
-  if (targetIdx === -1) return null;
+  return mutateLocalStore((store) => {
+    const { cases: localCases, findings: localFindings } = store;
+    const targetIdx = localFindings.findIndex((f) => f.id === id);
+    if (targetIdx === -1) return null;
 
-  const current = localFindings[targetIdx];
-  const nextBoxes = sanitizedBoxes ?? current.boxes;
-  const mappedTag =
-    patch.abnormalityTag !== undefined
-      ? mapAbnormalityTag(patch.abnormalityTag)
-      : { tag: current.abnormalityTag, status: current.abnormalityStatus };
+    const current = localFindings[targetIdx];
+    const nextBoxes = sanitizedBoxes ?? current.boxes;
+    const mappedTag =
+      patch.abnormalityTag !== undefined
+        ? mapAbnormalityTag(patch.abnormalityTag)
+        : { tag: current.abnormalityTag, status: current.abnormalityStatus };
 
-  const updated: ReferenceFinding = {
-    ...current,
-    boxes: nextBoxes,
-    boxCount: nextBoxes.length,
-    findingText: patch.findingText?.trim() || current.findingText,
-    abnormalityTag: mappedTag.tag,
-    abnormalityStatus: mappedTag.status,
-    verificationStatus: patch.verificationStatus ?? current.verificationStatus,
-    doctorNote: patch.doctorNote !== undefined ? patch.doctorNote : current.doctorNote,
-    updatedAt: nowIso,
-  };
-  localFindings[targetIdx] = updated;
+    const emptiedAbnormalBoxes = clearsRequiredBoxes(patch, {
+      boxes: nextBoxes,
+      abnormalityStatus: mappedTag.status,
+    });
 
-  let caseSummary: CaseSummary | null = null;
-  const cIdx = localCases.findIndex((c) => c.imageId === current.imageId);
-  if (cIdx >= 0) {
-    const caseFindings = localFindings.filter((f) => f.imageId === current.imageId);
-    const nextSummary = deriveCaseSummary({ ...localCases[cIdx], findings: caseFindings });
-    localCases[cIdx] = { ...localCases[cIdx], ...nextSummary, findings: caseFindings };
-    caseSummary = nextSummary;
-  }
+    const updated: ReferenceFinding = {
+      ...current,
+      boxes: nextBoxes,
+      boxScores: nextBoxes.map((_, i) =>
+        normalizeBoxScore(
+          patch.boxScores !== undefined ? patch.boxScores[i] : current.boxScores?.[i]
+        )
+      ),
+      boxCount: nextBoxes.length,
+      findingText: patch.findingText?.trim() || current.findingText,
+      abnormalityTag: mappedTag.tag,
+      abnormalityStatus: mappedTag.status,
+      verificationStatus:
+        patch.verificationStatus ??
+        (emptiedAbnormalBoxes ? 'pending' : current.verificationStatus),
+      doctorNote: patch.doctorNote !== undefined ? patch.doctorNote : current.doctorNote,
+      updatedAt: nowIso,
+    };
+    localFindings[targetIdx] = updated;
 
-  await writeLocalStore(localCases, localFindings);
-  return { finding: updated, caseSummary };
+    const caseSummary = updateCaseSummary(
+      localCases,
+      current.imageId,
+      localFindings.filter((f) => f.imageId === current.imageId)
+    );
+
+    return { finding: updated, caseSummary };
+  });
 }
 
 export async function verifyLocalCaseFindings(
@@ -232,32 +160,45 @@ export async function verifyLocalCaseFindings(
   verificationStatus: VerificationStatus,
   nowIso: string
 ): Promise<{ findings: ReferenceFinding[]; caseSummary: CaseSummary | null }> {
-  const { cases: localCases, findings: localFindings } = await ensureLocalSeed();
-  const updatedList: ReferenceFinding[] = [];
+  return mutateLocalStore((store) => {
+    const { cases: localCases, findings: localFindings } = store;
+    const updatedList: ReferenceFinding[] = [];
 
-  for (let i = 0; i < localFindings.length; i++) {
-    if (localFindings[i].imageId === imageId) {
-      localFindings[i] = { ...localFindings[i], verificationStatus, updatedAt: nowIso };
-      updatedList.push(localFindings[i]);
+    for (let i = 0; i < localFindings.length; i++) {
+      if (localFindings[i].imageId === imageId) {
+        localFindings[i] = { ...localFindings[i], verificationStatus, updatedAt: nowIso };
+        updatedList.push(localFindings[i]);
+      }
     }
-  }
 
-  let caseSummary: CaseSummary | null = null;
-  const cIdx = localCases.findIndex((c) => c.imageId === imageId);
-  if (cIdx >= 0) {
-    const nextSummary = deriveCaseSummary({ ...localCases[cIdx], findings: updatedList });
-    localCases[cIdx] = { ...localCases[cIdx], ...nextSummary, findings: updatedList };
-    caseSummary = nextSummary;
-  }
+    const caseSummary = updateCaseSummary(localCases, imageId, updatedList);
 
-  await writeLocalStore(localCases, localFindings);
-  return { findings: updatedList, caseSummary };
+    return { findings: updatedList, caseSummary };
+  });
+}
+
+export async function deleteLocalFinding(
+  id: string
+): Promise<{ imageId: string; caseSummary: CaseSummary | null } | null> {
+  return mutateLocalStore((store) => {
+    const { cases: localCases, findings: localFindings } = store;
+    const target = localFindings.find((f) => f.id === id);
+    if (!target) return null;
+
+    const remainingFindings = localFindings.filter((f) => f.id !== id);
+    const caseFindings = remainingFindings.filter((f) => f.imageId === target.imageId);
+
+    const caseSummary = updateCaseSummary(localCases, target.imageId, caseFindings);
+
+    store.findings = remainingFindings;
+    return { imageId: target.imageId, caseSummary };
+  });
 }
 
 export async function getLocalFindingsForExport(): Promise<
   Array<ReferenceFinding & { split: string }>
 > {
-  const { cases: localCases, findings: localFindings } = await ensureLocalSeed();
+  const { cases: localCases, findings: localFindings } = await readLocalStore();
   const splitByImg = new Map(localCases.map((c) => [c.imageId, c.split]));
   return localFindings.map((f) => ({
     ...f,

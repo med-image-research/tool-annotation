@@ -2,22 +2,23 @@
 
 import { useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   MessageSquareText,
-  ShieldCheck,
-  ThumbsDown,
-  ThumbsUp,
-  X,
   XCircle,
 } from 'lucide-react';
+import { isFindingMissingRequiredBoxes } from '@/domain/finding-review';
 import { isAdjudicatorUser } from '@/domain/consensus';
 import type { AuthUser, FindingReview, ReferenceFinding } from '@/lib/types';
+import { FindingReviewActions } from './FindingReviewActions';
+import { FindingReviewComparison } from './FindingReviewComparison';
 
 interface FindingReviewBarProps {
   finding: ReferenceFinding;
   currentUser: AuthUser | null;
   noteExpanded: boolean;
-  onReview: (decision: 'approved' | 'rejected', isFinalResolution?: boolean) => void;
+  showReopenAction?: boolean;
+  onReview: (decision: 'approved' | 'rejected' | 'draft', isFinalResolution?: boolean) => void;
   onAdoptReview: (review: FindingReview) => void;
   onToggleNote: () => void;
   onUpdateNote: (note: string) => void;
@@ -27,12 +28,14 @@ export function FindingReviewBar({
   finding,
   currentUser,
   noteExpanded,
+  showReopenAction = true,
   onReview,
   onAdoptReview,
   onToggleNote,
   onUpdateNote,
 }: FindingReviewBarProps) {
   const [overrideAgreed, setOverrideAgreed] = useState(false);
+  const [bboxWarning, setBboxWarning] = useState(false);
 
   const reviews = finding.reviews ?? [];
   const r1 = reviews.find((r) => r.reviewerSlot === 1);
@@ -43,6 +46,18 @@ export function FindingReviewBar({
   const isConflict = finding.consensusStatus === 'conflict';
   const isAgreed = finding.consensusStatus === 'agreed';
   const showNoteInput = noteExpanded || finding.doctorNote.trim().length > 0;
+  const missingBboxForAbnormal = isFindingMissingRequiredBoxes(finding);
+  const viewerReview = isAdjudicator ? r3 : myReview;
+  const isViewerRejected = viewerReview?.decision === 'rejected';
+
+  const handleConfirmApproved = (isFinal: boolean) => {
+    if (missingBboxForAbnormal) {
+      setBboxWarning(true);
+      return;
+    }
+    setBboxWarning(false);
+    onReview('approved', isFinal);
+  };
 
   const agreedApproved = isAgreed && r1?.decision === 'approved';
   const agreedRejected = isAgreed && r1?.decision === 'rejected';
@@ -79,74 +94,7 @@ export function FindingReviewBar({
       )}
 
       {isAdjudicator && isConflict && r1 && r2 && (
-        <div
-          className="rounded-xl bg-amber-500/8 border border-amber-500/35 p-2.5 space-y-2 text-[11px]"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="font-semibold text-amber-700 dark:text-amber-300 flex items-center justify-between">
-            <span>So sánh quan điểm BS 1 &amp; BS 2</span>
-            <span className="text-[10px] font-normal opacity-80">Chọn phương án chốt</span>
-          </div>
-
-          <div className="grid grid-cols-1 gap-1.5">
-            {[
-              { slotLabel: 'Bác sĩ 1', rev: r1 },
-              { slotLabel: 'Bác sĩ 2', rev: r2 },
-            ].map(({ slotLabel, rev }) => {
-              const approved = rev.decision === 'approved';
-              return (
-                <div
-                  key={rev.userId}
-                  className="rounded-lg bg-[var(--bg-panel)] border border-[var(--border-main)] p-2 space-y-1"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-semibold text-[var(--text-primary)]">
-                        {slotLabel}
-                      </span>
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-mono border ${
-                          approved
-                            ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
-                            : 'bg-rose-500/12 text-rose-700 dark:text-rose-300 border-rose-500/30'
-                        }`}
-                      >
-                        {approved ? 'Đồng ý' : 'Không đồng ý'}
-                      </span>
-                      <span className="font-mono text-[10px] text-[var(--text-muted)]">
-                        {rev.boxesSnapshot.length} BBox
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => onAdoptReview(rev)}
-                      className="px-2 py-0.5 rounded-md text-[10.5px] font-semibold bg-sky-600 hover:bg-sky-500 text-white transition-colors"
-                    >
-                      Chọn theo {slotLabel === 'Bác sĩ 1' ? 'BS 1' : 'BS 2'}
-                    </button>
-                  </div>
-
-                  {r1.findingTextSnapshot !== r2.findingTextSnapshot && (
-                    <p className="text-[var(--text-secondary)] leading-snug">
-                      {rev.findingTextSnapshot}
-                    </p>
-                  )}
-                  {r1.abnormalityTagSnapshot !== r2.abnormalityTagSnapshot && (
-                    <p className="text-[10px] font-mono text-[var(--text-muted)]">
-                      Nhãn: {rev.abnormalityTagSnapshot}
-                    </p>
-                  )}
-                  {rev.note && (
-                    <p className="text-[10.5px] text-[var(--text-muted)] italic">
-                      Ghi chú: {rev.note}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <FindingReviewComparison r1={r1} r2={r2} onAdoptReview={onAdoptReview} />
       )}
 
       {(!isAdjudicator || (!isAgreed && !isConflict)) && (r1 || r2 || r3) && (
@@ -167,7 +115,12 @@ export function FindingReviewBar({
                       : 'bg-rose-500/12 text-rose-700 dark:text-rose-300 border-rose-500/30'
                 }`}
               >
-                {label}: {rev ? (rev.decision === 'approved' ? 'Đồng ý' : 'Không đồng ý') : 'Chờ'}
+                {label}:{' '}
+                {rev && rev.decision !== 'draft'
+                  ? rev.decision === 'approved'
+                    ? 'Xác nhận'
+                    : 'Không đồng ý'
+                  : 'Chờ'}
               </span>
             ))}
             {r3 && (
@@ -179,74 +132,44 @@ export function FindingReviewBar({
         </div>
       )}
 
+      {isViewerRejected && showReopenAction && (
+        <div
+          className="pt-1.5 border-t border-[var(--border-main)] flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <span className="italic">Không đồng ý</span>
+          <button
+            type="button"
+            onClick={() => onReview('draft', isAdjudicator)}
+            className="px-2 py-0.5 rounded bg-[var(--bg-control)] border border-[var(--border-main)] text-[10.5px] font-medium text-[var(--accent-text)] hover:border-[var(--accent-border)] transition-colors shrink-0"
+          >
+            Mở lại để sửa
+          </button>
+        </div>
+      )}
+
       {(!isAdjudicator || !isAgreed || overrideAgreed) && (
         <div
           className="pt-1.5 border-t border-[var(--border-main)] flex items-center gap-1.5"
           onClick={(e) => e.stopPropagation()}
         >
-          {isAdjudicator ? (
-            <>
-              <button
-                type="button"
-                onClick={() => onReview('approved', true)}
-                className={`flex-1 h-7 px-2.5 rounded-lg text-[11px] font-semibold border flex items-center justify-center gap-1 transition-all ${
-                  r3?.decision === 'approved'
-                    ? 'bg-sky-600 text-white border-sky-600'
-                    : 'bg-sky-500/15 border-sky-500/45 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25'
-                }`}
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>Chốt đạt (BS 3)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onReview('rejected', true)}
-                className={`h-7 px-2.5 rounded-lg text-[11px] font-medium border flex items-center justify-center gap-1 transition-all ${
-                  r3?.decision === 'rejected'
-                    ? 'bg-rose-600 text-white border-rose-600'
-                    : 'bg-[var(--bg-control)] border-[var(--border-main)] text-[var(--text-secondary)] hover:text-rose-600 hover:border-rose-500/40'
-                }`}
-              >
-                <X className="w-3.5 h-3.5" />
-                <span>Chốt không đạt</span>
-              </button>
-              {agreedApproved || agreedRejected ? (
-                <button
-                  type="button"
-                  onClick={() => setOverrideAgreed(false)}
-                  className="h-7 px-2 rounded-lg text-[11px] bg-[var(--bg-control)] border border-[var(--border-main)] text-[var(--text-muted)]"
-                >
-                  Đóng
-                </button>
-              ) : null}
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={() => onReview('approved', false)}
-                className={`flex-1 h-7 px-2.5 rounded-lg text-[11px] font-medium border flex items-center justify-center gap-1 transition-all ${
-                  myReview?.decision === 'approved'
-                    ? 'bg-emerald-600 text-white border-emerald-600'
-                    : 'bg-emerald-500/12 border-emerald-500/35 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
-                }`}
-              >
-                <ThumbsUp className="w-3 h-3" />
-                <span>{myReview?.decision === 'approved' ? 'Đã đồng ý' : 'Đồng ý'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onReview('rejected', false)}
-                className={`h-7 px-2.5 rounded-lg text-[11px] font-medium border flex items-center justify-center gap-1 transition-all ${
-                  myReview?.decision === 'rejected'
-                    ? 'bg-rose-600 text-white border-rose-600'
-                    : 'bg-[var(--bg-control)] border-[var(--border-main)] text-[var(--text-secondary)] hover:text-rose-600 hover:border-rose-500/40'
-                }`}
-              >
-                <ThumbsDown className="w-3 h-3" />
-                <span>Không đồng ý</span>
-              </button>
-            </>
+          <FindingReviewActions
+            isAdjudicator={isAdjudicator}
+            decision={viewerReview?.decision}
+            onApprove={() => handleConfirmApproved(isAdjudicator)}
+            onReject={() => {
+              setBboxWarning(false);
+              onReview('rejected', isAdjudicator);
+            }}
+          />
+          {isAdjudicator && (agreedApproved || agreedRejected) && (
+            <button
+              type="button"
+              onClick={() => setOverrideAgreed(false)}
+              className="h-7 px-2 rounded-lg text-[11px] bg-[var(--bg-control)] border border-[var(--border-main)] text-[var(--text-muted)]"
+            >
+              Đóng
+            </button>
           )}
 
           <button
@@ -261,6 +184,18 @@ export function FindingReviewBar({
           >
             <MessageSquareText className="w-3.5 h-3.5" />
           </button>
+        </div>
+      )}
+
+      {bboxWarning && missingBboxForAbnormal && (
+        <div
+          className="rounded-lg bg-amber-500/12 border border-amber-500/35 px-2.5 py-1.5 flex items-start gap-1.5 text-[11px] text-amber-800 dark:text-amber-300"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+          <span>
+            Ca bất thường chưa có BBox ground-truth. Hãy bấm <strong>Dùng</strong> hoặc kéo/vẽ BBox trước khi xác nhận (hoặc chọn <strong>Không đồng ý</strong> nếu mô tả sai).
+          </span>
         </div>
       )}
 

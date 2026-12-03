@@ -77,3 +77,53 @@ export const FINDING_PALETTE: FindingColor[] = [
 export function getFindingColor(index: number): FindingColor {
   return FINDING_PALETTE[((index % FINDING_PALETTE.length) + FINDING_PALETTE.length) % FINDING_PALETTE.length];
 }
+
+export interface InferenceModelTheme {
+  label: string;
+  hex: string;
+  fill: string;
+  activeClass: string;
+  dotClass: string;
+}
+
+export function getInferenceModelTheme(modelName: string): InferenceModelTheme {
+  const upper = modelName.trim().toUpperCase();
+  if (upper.includes('CURE')) {
+    return {
+      label: modelName,
+      hex: '#8B5CF6',
+      fill: 'rgba(139, 92, 246, 0.07)',
+      activeClass:
+        'bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/45',
+      dotClass: 'bg-violet-500',
+    };
+  }
+  if (upper.includes('MEDGROUNDER')) {
+    return {
+      label: modelName,
+      hex: '#06B6D4',
+      fill: 'rgba(6, 182, 212, 0.07)',
+      activeClass:
+        'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/45',
+      dotClass: 'bg-cyan-500',
+    };
+  }
+  if (upper.includes('RADVLM')) {
+    return {
+      label: modelName,
+      hex: '#10B981',
+      fill: 'rgba(16, 185, 129, 0.07)',
+      activeClass:
+        'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/45',
+      dotClass: 'bg-emerald-500',
+    };
+  }
+  return {
+    label: modelName,
+    hex: '#F59E0B',
+    fill: 'rgba(245, 158, 11, 0.07)',
+    activeClass:
+      'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/45',
+    dotClass: 'bg-amber-500',
+  };
+}

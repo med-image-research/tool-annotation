@@ -1,55 +1,24 @@
 'use client';
 
-import { useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   MIN_BOX_SIZE,
   boxFromPoints,
   boxesEqual,
-  moveBox,
-  resizeBox,
   type ResizeHandle,
   type ViewportTransform,
 } from '@/domain/bbox';
+import { getDraggedBox, type DragSession } from '@/domain/canvas-drag';
 import type { BoundingBox, ReferenceFinding } from '@/lib/types';
-import type { CanvasTool, SelectedBoxRef } from '@/components/XrayCanvas';
-
-type DragSession =
-  | {
-      kind: 'pan';
-      startClientX: number;
-      startClientY: number;
-      startX: number;
-      startY: number;
-    }
-  | {
-      kind: 'draw';
-      findingId: string;
-      startNx: number;
-      startNy: number;
-      currentNx: number;
-      currentNy: number;
-    }
-  | {
-      kind: 'move';
-      findingId: string;
-      boxIndex: number;
-      startNx: number;
-      startNy: number;
-      initialBox: BoundingBox;
-      moved: boolean;
-    }
-  | {
-      kind: 'resize';
-      findingId: string;
-      boxIndex: number;
-      handle: ResizeHandle;
-      initialBox: BoundingBox;
-      moved: boolean;
-    };
+import type {
+  CanvasTool,
+  SelectedBoxRef,
+} from '@/lib/canvas-types';
 
 interface UseCanvasDragSessionOptions {
   findings: ReferenceFinding[];
   activeFindingId: string | null;
+  canDrawActive: boolean;
   effectiveTool: CanvasTool;
   transform: ViewportTransform;
   setTransform: React.Dispatch<React.SetStateAction<ViewportTransform>>;
@@ -66,12 +35,13 @@ interface UseCanvasDragSessionOptions {
     nextBox: BoundingBox,
     commit: boolean
   ) => void;
-  onAddBox: (findingId: string, newBox: BoundingBox) => void;
+  onAddBox: (findingId: string, newBox: BoundingBox, score?: number | null) => void;
 }
 
 export function useCanvasDragSession({
   findings,
   activeFindingId,
+  canDrawActive,
   effectiveTool,
   transform,
   setTransform,
@@ -82,7 +52,12 @@ export function useCanvasDragSession({
   onAddBox,
 }: UseCanvasDragSessionOptions) {
   const [cursorNorm, setCursorNorm] = useState<{ x: number; y: number } | null>(null);
-  const [drag, setDrag] = useState<DragSession | null>(null);
+  const [drag, setDragState] = useState<DragSession | null>(null);
+  const dragRef = useRef<DragSession | null>(null);
+  const setDrag = (session: DragSession | null) => {
+    dragRef.current = session;
+    setDragState(session);
+  };
 
   const handleViewportPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button === 1 || effectiveTool === 'pan') {
@@ -99,7 +74,7 @@ export function useCanvasDragSession({
     }
     if (e.button !== 0) return;
 
-    if (effectiveTool === 'draw') {
+    if (effectiveTool === 'draw' && canDrawActive) {
       const targetFindingId = activeFindingId ?? findings[0]?.id;
       const pt = targetFindingId
         ? eventToNorm(e.currentTarget, e.clientX, e.clientY)
@@ -121,6 +96,7 @@ export function useCanvasDragSession({
   };
 
   const handleViewportPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
     const norm = eventToNorm(e.currentTarget, e.clientX, e.clientY);
     if (norm) setCursorNorm({ x: norm.nx, y: norm.ny });
     if (!drag) return;
@@ -140,35 +116,24 @@ export function useCanvasDragSession({
       return;
     }
 
-    if (drag.kind === 'move') {
-      const dx = norm.nx - drag.startNx;
-      const dy = norm.ny - drag.startNy;
-      if (!drag.moved && (Math.abs(dx) > 0.001 || Math.abs(dy) > 0.001)) {
-        setDrag({ ...drag, moved: true });
-      }
-      onUpdateBox(drag.findingId, drag.boxIndex, moveBox(drag.initialBox, dx, dy), false);
-      return;
-    }
-
-    if (drag.kind === 'resize') {
-      if (!drag.moved) setDrag({ ...drag, moved: true });
-      onUpdateBox(
-        drag.findingId,
-        drag.boxIndex,
-        resizeBox(drag.initialBox, drag.handle, norm.nx, norm.ny),
-        false
-      );
-    }
+    const nextBox = getDraggedBox(drag, norm);
+    const moved = drag.moved || !boxesEqual([nextBox], [drag.initialBox]);
+    if (moved !== drag.moved) setDrag({ ...drag, moved });
+    onUpdateBox(drag.findingId, drag.boxIndex, nextBox, false);
   };
 
   const handleViewportPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
     if (!drag) return;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
 
     if (drag.kind === 'draw') {
-      const box = boxFromPoints(drag.startNx, drag.startNy, drag.currentNx, drag.currentNy);
+      const end = eventToNorm(e.currentTarget, e.clientX, e.clientY);
+      const box = boxFromPoints(
+        drag.startNx, drag.startNy, end?.nx ?? drag.currentNx, end?.ny ?? drag.currentNy
+      );
       if (box[2] - box[0] >= MIN_BOX_SIZE && box[3] - box[1] >= MIN_BOX_SIZE) {
         onAddBox(drag.findingId, box);
       }
@@ -179,9 +144,7 @@ export function useCanvasDragSession({
       ];
       const finalBox = !norm
         ? fallbackBox
-        : drag.kind === 'move'
-          ? moveBox(drag.initialBox, norm.nx - drag.startNx, norm.ny - drag.startNy)
-          : resizeBox(drag.initialBox, drag.handle, norm.nx, norm.ny);
+        : getDraggedBox(drag, norm);
       const changed = finalBox ? !boxesEqual([finalBox], [drag.initialBox]) : false;
       if (finalBox && (drag.moved || changed)) {
         onUpdateBox(drag.findingId, drag.boxIndex, finalBox, true);
@@ -223,7 +186,7 @@ export function useCanvasDragSession({
     handle: ResizeHandle,
     box: BoundingBox
   ) => {
-    if (e.button !== 0) return;
+    if (effectiveTool !== 'select' || e.button !== 0) return;
     e.stopPropagation();
     e.currentTarget.closest('[data-pacs-viewport]')?.setPointerCapture(e.pointerId);
     setDrag({

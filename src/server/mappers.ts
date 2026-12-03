@@ -2,6 +2,7 @@ import 'server-only';
 import type {
   cases,
   findingReviews,
+  inferenceRuns,
   modelInferences,
   referenceFindings,
 } from '@/db/schema';
@@ -14,6 +15,7 @@ import type {
   CaseSummary,
   ConsensusStatus,
   FindingReview,
+  InferenceRunMeta,
   ModelInference,
   PredictedBox,
   ReferenceFinding,
@@ -21,32 +23,18 @@ import type {
 } from '@/lib/types';
 
 export function mapFindingEntity(
-  row: typeof referenceFindings.$inferSelect,
-  imageUrl = ''
+  row: typeof referenceFindings.$inferSelect
 ): ReferenceFinding {
   const rawArr = Array.isArray(row.boxes) ? row.boxes : [];
   const boxes: BoundingBox[] = [];
-  const extractedScores: (number | null)[] = [];
-
-  for (const item of rawArr) {
-    const b = normalizeBox(item);
-    if (!b) continue;
-    boxes.push(b);
-    extractedScores.push(normalizeBoxScore(item));
-  }
-
+  const boxScores: (number | null)[] = [];
   const rawScores = Array.isArray(row.boxScores) ? row.boxScores : [];
-  const boxScores: (number | null)[] = boxes.map((_, i) => {
-    if (i < rawScores.length) {
-      const s = normalizeBoxScore(rawScores[i]);
-      if (s !== null) return s;
-    }
-    return extractedScores[i] ?? null;
-  });
-
-  const originalBoxes = (Array.isArray(row.originalBoxes) ? row.originalBoxes : [])
-    .map((b) => normalizeBox(b))
-    .filter((b): b is BoundingBox => b !== null);
+  for (const [index, item] of rawArr.entries()) {
+    const box = normalizeBox(item);
+    if (!box) continue;
+    boxes.push(box);
+    boxScores.push(normalizeBoxScore(rawScores[index]) ?? normalizeBoxScore(item));
+  }
 
   const verificationStatus: VerificationStatus =
     row.verificationStatus === 'verified' ? 'verified' : 'pending';
@@ -57,21 +45,17 @@ export function mapFindingEntity(
     imageId: row.imageId,
     rfLabel: row.rfLabel,
     rfIndex: row.rfIndex,
-    imageUrl,
     findingText: row.findingText,
     originalFindingText: row.originalFindingText || row.findingText,
     abnormalityTag: row.abnormalityTag,
     abnormalityStatus: (row.abnormalityStatus || mappedAbn.status) as AbnormalityStatus,
-    csvStatus: row.csvStatus,
     boxes,
     boxScores,
-    originalBoxes,
-    boxCount: row.boxCount ?? boxes.length,
+    boxCount: boxes.length,
     verificationStatus,
     consensusStatus: row.consensusStatus as ConsensusStatus,
     finalReviewerId: row.finalReviewerId,
     doctorNote: row.doctorNote,
-    impressionRelevancePrior: row.impressionRelevancePrior === 'no' ? 'no' : 'yes',
     updatedAt: row.updatedAt.toISOString(),
   };
 }
@@ -81,14 +65,12 @@ export function mapCaseSummaryEntity(
     typeof cases.$inferSelect,
     | 'imageId'
     | 'split'
-    | 'imageUrl'
     | 'previewText'
     | 'totalFindings'
     | 'abnormalFindings'
     | 'normalFindings'
     | 'suspiciousFindings'
     | 'uncertainFindings'
-    | 'manualFindings'
     | 'totalBboxes'
     | 'verifiedFindings'
     | 'conflictFindings'
@@ -98,14 +80,13 @@ export function mapCaseSummaryEntity(
   return {
     imageId: row.imageId,
     split: row.split,
-    imageUrl: row.imageUrl,
     previewText: row.previewText,
     totalFindings: row.totalFindings,
     abnormalFindings: row.abnormalFindings,
     normalFindings: row.normalFindings,
     suspiciousFindings: row.suspiciousFindings,
     uncertainFindings: row.uncertainFindings,
-    manualFindings: row.manualFindings,
+    manualFindings: 0,
     totalBboxes: row.totalBboxes,
     verifiedFindings: row.verifiedFindings,
     conflictFindings: row.conflictFindings,
@@ -117,7 +98,6 @@ export function mapRawCaseSummaryRow(row: Record<string, unknown>): CaseSummary 
   return {
     imageId: String(row.image_id),
     split: String(row.split ?? 'train'),
-    imageUrl: String(row.image_url ?? ''),
     previewText: String(row.preview_text ?? ''),
     totalFindings: Number(row.total_findings ?? 0),
     abnormalFindings: Number(row.abnormal_findings ?? 0),
@@ -152,7 +132,12 @@ export function mapReviewJoinRow(row: {
     username: row.username,
     displayName: row.displayName,
     reviewerSlot: row.reviewerSlot,
-    decision: row.review.decision === 'rejected' ? 'rejected' : 'approved',
+    decision:
+      row.review.decision === 'rejected'
+        ? 'rejected'
+        : row.review.decision === 'draft'
+          ? 'draft'
+          : 'approved',
     findingTextSnapshot: row.review.findingTextSnapshot,
     abnormalityTagSnapshot: row.review.abnormalityTagSnapshot,
     boxesSnapshot,
@@ -162,8 +147,60 @@ export function mapReviewJoinRow(row: {
   };
 }
 
+export function mapInferenceRunMeta(
+  run?: typeof inferenceRuns.$inferSelect | null
+): InferenceRunMeta | null {
+  if (!run) return null;
+  const cfg = (run.configuration ?? {}) as Record<string, unknown>;
+  const nestedCfg =
+    cfg.config && typeof cfg.config === 'object'
+      ? (cfg.config as Record<string, unknown>)
+      : {};
+  const env = (
+    run.environment && typeof run.environment === 'object'
+      ? run.environment
+      : cfg.environment && typeof cfg.environment === 'object'
+        ? cfg.environment
+        : {}
+  ) as Record<string, unknown>;
+
+  const gpu = typeof env.gpu === 'string' ? env.gpu : undefined;
+  const batchSize =
+    typeof cfg.batch_size === 'number'
+      ? cfg.batch_size
+      : typeof nestedCfg.batch_size === 'number'
+        ? nestedCfg.batch_size
+        : typeof cfg.batchSize === 'number'
+          ? cfg.batchSize
+          : undefined;
+  const quantization =
+    typeof cfg.quantization === 'string'
+      ? cfg.quantization
+      : typeof cfg.load_in_4bit === 'boolean' && cfg.load_in_4bit
+        ? '4-bit'
+        : undefined;
+  const computeDtype =
+    typeof cfg.compute_dtype === 'string'
+      ? cfg.compute_dtype
+      : typeof cfg.torch_dtype === 'string'
+        ? cfg.torch_dtype
+        : undefined;
+  const timingType =
+    typeof cfg.timing_type === 'string' ? cfg.timing_type : undefined;
+
+  return {
+    runId: run.runId,
+    gpu,
+    batchSize,
+    quantization,
+    computeDtype,
+    timingType,
+  };
+}
+
 export function mapInferenceEntity(
-  row: typeof modelInferences.$inferSelect
+  row: typeof modelInferences.$inferSelect,
+  run?: typeof inferenceRuns.$inferSelect | null
 ): ModelInference {
   const rawBoxes = Array.isArray(row.predictedBoxes) ? row.predictedBoxes : [];
   const predictedBoxes: PredictedBox[] = [];
@@ -179,18 +216,18 @@ export function mapInferenceEntity(
 
   return {
     id: row.id,
+    runId: row.runId ?? null,
     imageId: row.imageId,
     findingId: row.findingId,
     runBatchId: row.runBatchId,
     modelName: row.modelName,
     modelVersion: row.modelVersion,
     predictedFinding: row.predictedFinding,
-    predictedAbnormality: row.predictedAbnormality,
     predictedBoxes,
+    latencyMs: row.latencyMs ?? null,
+    rawOutput: row.rawOutput ?? null,
+    runMeta: mapInferenceRunMeta(run),
     isSelected: row.isSelected,
-    isStarred: row.isStarred,
-    evaluatedBy: row.evaluatedBy,
-    evalNote: row.evalNote,
     createdAt: row.createdAt.toISOString(),
   };
 }

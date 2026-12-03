@@ -1,3 +1,5 @@
+import { getCsvImageIds } from '../src/shared/csv.mjs';
+import { loadEnvVar } from './lib/env.mjs';
 import dns from 'node:dns';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -6,25 +8,10 @@ import path from 'node:path';
 dns.setDefaultResultOrder('ipv4first');
 
 const csvPath = path.join(process.cwd(), 'data', 'ViX-Ray_Cleaned_5400.csv');
-const sourceDir = process.env.LOCAL_IMAGES_DIR || 'D:\\uit\\kltn\\requirement_ViX-Ray\\images';
+const sourceDir = await loadEnvVar('LOCAL_IMAGES_DIR') || path.resolve('..', '..', 'images');
 const uploadAll = process.argv.includes('--all');
 const skipExisting = process.argv.includes('--skip-existing');
 const concurrency = Math.max(1, Number(process.env.UPLOAD_CONCURRENCY || 6));
-
-async function loadSasUrl() {
-  if (process.env.AZURE_UPLOAD_SAS_URL?.trim()) return process.env.AZURE_UPLOAD_SAS_URL.trim();
-  for (const envFile of ['.env.local', '.env']) {
-    try {
-      const raw = await fs.readFile(path.join(process.cwd(), envFile), 'utf-8');
-      for (const line of raw.split(/\r?\n/)) {
-        const match = line.match(/^\s*AZURE_UPLOAD_SAS_URL\s*=\s*(.+)\s*$/);
-        if (match) return match[1].trim().replace(/^["']|["']$/g, '');
-      }
-    } catch {
-    }
-  }
-  return '';
-}
 
 function parseSasBase(sasUrl) {
   const trimmed = sasUrl.trim();
@@ -44,13 +31,7 @@ async function getTargetFiles() {
     return entries.filter((name) => /\.(jpg|jpeg|png)$/i.test(name)).sort();
   }
   const csv = await fs.readFile(csvPath, 'utf-8');
-  const lines = csv.replace(/^\uFEFF/, '').split(/\r?\n/).slice(1).filter(Boolean);
-  const ids = new Set();
-  for (const line of lines) {
-    const match = line.match(/^(VX-\d+),/);
-    if (match) ids.add(`${match[1]}.jpg`);
-  }
-  return Array.from(ids).sort();
+  return getCsvImageIds(csv).map((id) => `${id}.jpg`).sort();
 }
 
 async function fetchWithRetry(url, options, maxAttempts = 5) {
@@ -144,7 +125,7 @@ async function uploadBlob(base, query, fileName, existingSet) {
 }
 
 async function main() {
-  const sasUrl = await loadSasUrl();
+  const sasUrl = await loadEnvVar('AZURE_UPLOAD_SAS_URL');
   if (!sasUrl) {
     console.error('Missing AZURE_UPLOAD_SAS_URL environment variable (or in .env.local).');
     process.exit(1);

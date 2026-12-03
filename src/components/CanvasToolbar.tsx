@@ -5,7 +5,6 @@ import {
   Contrast,
   Eye,
   EyeOff,
-  GitCompare,
   Hand,
   Maximize2,
   MousePointer,
@@ -15,7 +14,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import type { CanvasTool } from './XrayCanvas';
+import type { CanvasTool } from '@/lib/canvas-types';
 import { EnhancePopover } from './canvas/EnhancePopover';
 
 interface CanvasToolbarProps {
@@ -25,7 +24,6 @@ interface CanvasToolbarProps {
   zoomPercent: number;
   showAllBoxes: boolean;
   showLabels: boolean;
-  showGhostOriginal: boolean;
   invertImage: boolean;
   brightness: number;
   contrast: number;
@@ -35,7 +33,6 @@ interface CanvasToolbarProps {
   onFit: () => void;
   onToggleShowAllBoxes: () => void;
   onToggleLabels: () => void;
-  onToggleGhostOriginal: () => void;
   onToggleInvert: () => void;
   onBrightnessChange: (val: number) => void;
   onContrastChange: (val: number) => void;
@@ -49,7 +46,6 @@ export function CanvasToolbar({
   zoomPercent,
   showAllBoxes,
   showLabels,
-  showGhostOriginal,
   invertImage,
   brightness,
   contrast,
@@ -59,7 +55,6 @@ export function CanvasToolbar({
   onFit,
   onToggleShowAllBoxes,
   onToggleLabels,
-  onToggleGhostOriginal,
   onToggleInvert,
   onBrightnessChange,
   onContrastChange,
@@ -167,20 +162,6 @@ export function CanvasToolbar({
         >
           {showAllBoxes ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
           <span className="hidden 2xl:inline">{showAllBoxes ? 'Hiện BBox' : 'Đang ẩn'}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onToggleGhostOriginal}
-          title="Hiện viền nét đứt của BBox gốc từ CSV để so sánh (Phím G)"
-          className={`px-2 py-1 rounded-md text-xs font-medium border flex items-center gap-1 transition-colors ${
-            showGhostOriginal
-              ? 'bg-[var(--accent-bg)] border-[var(--accent-border)] text-[var(--accent-text)]'
-              : 'bg-[var(--bg-control)] border-[var(--border-main)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-          }`}
-        >
-          <GitCompare className="w-3.5 h-3.5" />
-          <span className="hidden 2xl:inline">Box gốc</span>
         </button>
 
         <button

@@ -26,6 +26,7 @@ export async function GET(req: NextRequest) {
     const rawFilter = (sp.get('filter') ?? 'all') as CaseFilter;
     const rawSplit = (sp.get('split') ?? 'all') as SplitFilter;
     const q = sp.get('q') ?? '';
+    const model = sp.get('model') ?? 'both';
 
     const payload = await listCases({
       page,
@@ -33,6 +34,7 @@ export async function GET(req: NextRequest) {
       filter: VALID_FILTERS.has(rawFilter) ? rawFilter : 'all',
       split: VALID_SPLITS.has(rawSplit) ? rawSplit : 'all',
       q,
+      model,
     });
 
     return Response.json(payload, {

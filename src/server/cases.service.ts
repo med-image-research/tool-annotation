@@ -4,24 +4,21 @@ import {
   asc,
   desc,
   eq,
-  gt,
-  ilike,
   inArray,
-  lt,
-  notInArray,
-  or,
   sql,
-  type SQL,
 } from 'drizzle-orm';
 import { getDb, hasDatabase } from '@/db';
 import {
   cases,
   findingReviews,
+  inferenceRuns,
   modelInferences,
   referenceFindings,
   users,
 } from '@/db/schema';
+import { projectFindingForViewer } from '@/domain/consensus';
 import type {
+  AuthUser,
   CaseFilter,
   CaseSummary,
   CasesPagePayload,
@@ -30,6 +27,7 @@ import type {
   SplitFilter,
   XrayCase,
 } from '@/lib/types';
+import { buildCasesWhereClause, findingMissingAiBoxSql, modelInferenceFilterSql } from './cases.filters';
 import { getLocalCaseDetail, getLocalStats, listLocalCases } from './local-store';
 import {
   mapCaseSummaryEntity,
@@ -47,30 +45,47 @@ export interface ListCasesParams {
   filter?: CaseFilter;
   split?: SplitFilter;
   q?: string;
+  model?: string;
 }
 
-export async function getDatasetStats(): Promise<DatasetStats> {
+export async function getDatasetStats(modelFilter = 'both'): Promise<DatasetStats> {
   if (!hasDatabase()) {
     return getLocalStats();
   }
 
   const db = getDb();
-  const [r] = await db
-    .select({
-      totalCases: sql<number>`COUNT(*)::int`,
-      totalFindings: sql<number>`COALESCE(SUM(${cases.totalFindings}), 0)::int`,
-      abnormalFindings: sql<number>`COALESCE(SUM(${cases.abnormalFindings}), 0)::int`,
-      normalFindings: sql<number>`COALESCE(SUM(${cases.normalFindings}), 0)::int`,
-      suspiciousFindings: sql<number>`COALESCE(SUM(${cases.suspiciousFindings}), 0)::int`,
-      uncertainFindings: sql<number>`COALESCE(SUM(${cases.uncertainFindings}), 0)::int`,
-      manualFindings: sql<number>`COALESCE(SUM(${cases.manualFindings}), 0)::int`,
-      verifiedFindings: sql<number>`COALESCE(SUM(${cases.verifiedFindings}), 0)::int`,
-      conflictCases: sql<number>`COUNT(*) FILTER (WHERE ${cases.consensusStatus} = 'conflict')::int`,
-      resolvedCases: sql<number>`COUNT(*) FILTER (WHERE ${cases.consensusStatus} IN ('agreed', 'resolved'))::int`,
-      totalBboxes: sql<number>`COALESCE(SUM(${cases.totalBboxes}), 0)::int`,
-    })
-    .from(cases);
+  const modelCond = modelInferenceFilterSql(modelFilter);
 
+  const [caseRes, aiRes, modelsRes] = await Promise.all([
+    db
+      .select({
+        totalCases: sql<number>`COUNT(*)::int`,
+        totalFindings: sql<number>`COALESCE(SUM(${cases.totalFindings}), 0)::int`,
+        abnormalFindings: sql<number>`COALESCE(SUM(${cases.abnormalFindings}), 0)::int`,
+        normalFindings: sql<number>`COALESCE(SUM(${cases.normalFindings}), 0)::int`,
+        suspiciousFindings: sql<number>`COALESCE(SUM(${cases.suspiciousFindings}), 0)::int`,
+        uncertainFindings: sql<number>`COALESCE(SUM(${cases.uncertainFindings}), 0)::int`,
+        verifiedFindings: sql<number>`COALESCE(SUM(${cases.verifiedFindings}), 0)::int`,
+        conflictCases: sql<number>`COUNT(*) FILTER (WHERE ${cases.consensusStatus} = 'conflict')::int`,
+        resolvedCases: sql<number>`COUNT(*) FILTER (WHERE ${cases.consensusStatus} IN ('agreed', 'resolved'))::int`,
+        totalBboxes: sql<number>`COALESCE(SUM(${cases.totalBboxes}), 0)::int`,
+      })
+      .from(cases),
+    modelFilter === 'off'
+      ? Promise.resolve([{ aiBboxes: 0 }])
+      : db
+          .select({
+            aiBboxes: sql<number>`COALESCE(SUM(jsonb_array_length(${modelInferences.predictedBoxes})), 0)::int`,
+          })
+          .from(modelInferences)
+          .where(modelCond),
+    db
+      .selectDistinct({ modelName: modelInferences.modelName })
+      .from(modelInferences)
+      .orderBy(asc(modelInferences.modelName)),
+  ]);
+
+  const r = caseRes[0];
   return {
     totalCases: Number(r?.totalCases ?? 0),
     totalFindings: Number(r?.totalFindings ?? 0),
@@ -78,62 +93,14 @@ export async function getDatasetStats(): Promise<DatasetStats> {
     normalFindings: Number(r?.normalFindings ?? 0),
     suspiciousFindings: Number(r?.suspiciousFindings ?? 0),
     uncertainFindings: Number(r?.uncertainFindings ?? 0),
-    manualFindings: Number(r?.manualFindings ?? 0),
+    manualFindings: 0,
     verifiedFindings: Number(r?.verifiedFindings ?? 0),
     conflictCases: Number(r?.conflictCases ?? 0),
     resolvedCases: Number(r?.resolvedCases ?? 0),
     totalBboxes: Number(r?.totalBboxes ?? 0),
+    aiBboxes: Number(aiRes[0]?.aiBboxes ?? 0),
+    availableModels: modelsRes.map((m) => m.modelName),
   };
-}
-
-function buildCasesWhereClause(
-  filter: CaseFilter,
-  split: SplitFilter,
-  q: string
-): SQL | undefined {
-  const conditions: (SQL | undefined)[] = [];
-
-  if (split !== 'all') {
-    conditions.push(eq(cases.split, split));
-  }
-
-  if (filter === 'pending') {
-    conditions.push(
-      and(
-        notInArray(cases.consensusStatus, ['agreed', 'resolved']),
-        lt(cases.verifiedFindings, cases.totalFindings)
-      )
-    );
-  } else if (filter === 'abnormal') {
-    conditions.push(or(gt(cases.abnormalFindings, 0), gt(cases.suspiciousFindings, 0)));
-  } else if (filter === 'has_boxes') {
-    conditions.push(gt(cases.totalBboxes, 0));
-  } else if (filter === 'manual') {
-    conditions.push(gt(cases.manualFindings, 0));
-  } else if (filter === 'conflict') {
-    conditions.push(eq(cases.consensusStatus, 'conflict'));
-  } else if (filter === 'verified') {
-    conditions.push(
-      or(
-        inArray(cases.consensusStatus, ['agreed', 'resolved']),
-        and(gt(cases.totalFindings, 0), eq(cases.verifiedFindings, cases.totalFindings))
-      )
-    );
-  }
-
-  if (q) {
-    const pattern = `%${q}%`;
-    conditions.push(
-      or(
-        ilike(cases.imageId, pattern),
-        ilike(cases.rawFindingText, pattern),
-        ilike(cases.previewText, pattern)
-      )
-    );
-  }
-
-  const valid = conditions.filter((c): c is SQL => c !== undefined);
-  return valid.length > 0 ? and(...valid) : undefined;
 }
 
 export async function listCases(params: ListCasesParams = {}): Promise<CasesPagePayload> {
@@ -142,6 +109,7 @@ export async function listCases(params: ListCasesParams = {}): Promise<CasesPage
   const filter: CaseFilter = params.filter ?? 'all';
   const split: SplitFilter = params.split ?? 'all';
   const q = (params.q ?? '').trim();
+  const modelFilter = params.model ?? 'both';
 
   if (!hasDatabase()) {
     return listLocalCases({ page, limit, filter, split, q });
@@ -149,7 +117,7 @@ export async function listCases(params: ListCasesParams = {}): Promise<CasesPage
 
   const db = getDb();
   const offset = (page - 1) * limit;
-  const whereClause = buildCasesWhereClause(filter, split, q);
+  const whereClause = buildCasesWhereClause(filter, split, q, modelFilter);
 
   const [countRes, rows, stats] = await Promise.all([
     db
@@ -160,14 +128,12 @@ export async function listCases(params: ListCasesParams = {}): Promise<CasesPage
       .select({
         imageId: cases.imageId,
         split: cases.split,
-        imageUrl: cases.imageUrl,
         previewText: cases.previewText,
         totalFindings: cases.totalFindings,
         abnormalFindings: cases.abnormalFindings,
         normalFindings: cases.normalFindings,
         suspiciousFindings: cases.suspiciousFindings,
         uncertainFindings: cases.uncertainFindings,
-        manualFindings: cases.manualFindings,
         totalBboxes: cases.totalBboxes,
         verifiedFindings: cases.verifiedFindings,
         conflictFindings: cases.conflictFindings,
@@ -178,11 +144,53 @@ export async function listCases(params: ListCasesParams = {}): Promise<CasesPage
       .orderBy(asc(cases.imageId))
       .limit(limit)
       .offset(offset),
-    getDatasetStats(),
+    getDatasetStats(modelFilter),
   ]);
 
+  const pageIds = rows.map((r) => r.imageId);
+  const aiCountMap = new Map<string, number>();
+  const manualNeedMap = new Map<string, number>();
+
+  if (pageIds.length > 0) {
+    const modelCond = modelInferenceFilterSql(modelFilter);
+    const [aiRows, manualRows] = await Promise.all([
+      modelFilter === 'off'
+        ? Promise.resolve([])
+        : db
+            .select({
+              imageId: modelInferences.imageId,
+              aiBboxes: sql<number>`COALESCE(SUM(jsonb_array_length(${modelInferences.predictedBoxes})), 0)::int`,
+            })
+            .from(modelInferences)
+            .where(and(inArray(modelInferences.imageId, pageIds), modelCond))
+            .groupBy(modelInferences.imageId),
+      db
+        .select({
+          imageId: referenceFindings.imageId,
+          cnt: sql<number>`COUNT(*)::int`,
+        })
+        .from(referenceFindings)
+        .where(
+          and(
+            inArray(referenceFindings.imageId, pageIds),
+            sql`${referenceFindings.abnormalityStatus} <> 'normal'`,
+            eq(referenceFindings.boxCount, 0),
+            findingMissingAiBoxSql(modelFilter)
+          )
+        )
+        .groupBy(referenceFindings.imageId),
+    ]);
+
+    for (const r of aiRows) aiCountMap.set(r.imageId, Number(r.aiBboxes ?? 0));
+    for (const r of manualRows) manualNeedMap.set(r.imageId, Number(r.cnt ?? 0));
+  }
+
   return {
-    cases: rows.map(mapCaseSummaryEntity),
+    cases: rows.map((row) => ({
+      ...mapCaseSummaryEntity(row),
+      aiBboxes: aiCountMap.get(row.imageId) ?? 0,
+      manualFindings: manualNeedMap.get(row.imageId) ?? 0,
+    })),
     totalMatched: Number(countRes[0]?.cnt ?? 0),
     page,
     limit,
@@ -190,13 +198,16 @@ export async function listCases(params: ListCasesParams = {}): Promise<CasesPage
   };
 }
 
-export async function getCaseDetail(imageId: string): Promise<XrayCase | null> {
+export async function getCaseDetail(
+  imageId: string,
+  viewerUser?: AuthUser | null
+): Promise<XrayCase | null> {
   if (!hasDatabase()) {
     return getLocalCaseDetail(imageId);
   }
 
   const db = getDb();
-  const [caseRows, findingRows, reviewRows, inferenceRows] = await Promise.all([
+  const [caseRows, findingRows, reviewRows, inferenceRows, runRows] = await Promise.all([
     db.select().from(cases).where(eq(cases.imageId, imageId)).limit(1),
     db
       .select()
@@ -219,11 +230,30 @@ export async function getCaseDetail(imageId: string): Promise<XrayCase | null> {
       .from(modelInferences)
       .where(eq(modelInferences.imageId, imageId))
       .orderBy(desc(modelInferences.createdAt), asc(modelInferences.id)),
+    db.select().from(inferenceRuns).where(sql`EXISTS (
+      SELECT 1 FROM model_inferences mi
+      WHERE mi.image_id = ${imageId}
+        AND (
+          mi.run_id = ${inferenceRuns.runId}
+          OR (mi.run_batch_id = ${inferenceRuns.runBatchId}
+              AND mi.model_name = ${inferenceRuns.modelName})
+        )
+    )`).orderBy(desc(inferenceRuns.createdAt)),
   ]);
 
   if (caseRows.length === 0) return null;
   const cRow = caseRows[0];
   const summary = mapCaseSummaryEntity(cRow);
+
+  const runsById = new Map<string, typeof inferenceRuns.$inferSelect>();
+  const runsByKey = new Map<string, typeof inferenceRuns.$inferSelect>();
+  for (const run of runRows) {
+    runsById.set(run.runId, run);
+    const key = `${run.runBatchId}||${run.modelName}||${run.modelVersion}`;
+    const fallbackKey = `${run.runBatchId}||${run.modelName}`;
+    if (!runsByKey.has(key)) runsByKey.set(key, run);
+    if (!runsByKey.has(fallbackKey)) runsByKey.set(fallbackKey, run);
+  }
 
   const reviewsByFinding = new Map<string, FindingReview[]>();
   for (const r of reviewRows) {
@@ -234,9 +264,9 @@ export async function getCaseDetail(imageId: string): Promise<XrayCase | null> {
   }
 
   const findings = findingRows.map((r) => {
-    const f = mapFindingEntity(r, summary.imageUrl);
+    const f = mapFindingEntity(r);
     f.reviews = reviewsByFinding.get(f.id) ?? [];
-    return f;
+    return projectFindingForViewer(f, viewerUser);
   });
 
   return {
@@ -244,10 +274,15 @@ export async function getCaseDetail(imageId: string): Promise<XrayCase | null> {
     rawFindingText: cRow.rawFindingText,
     rawImpressionText: cRow.rawImpressionText,
     atomicImpression: Array.isArray(cRow.atomicImpression) ? cRow.atomicImpression : [],
-    findingStats: cRow.findingStats,
-    impressionStats: cRow.impressionStats,
     findings,
-    inferences: inferenceRows.map(mapInferenceEntity),
+    inferences: inferenceRows.map((row) =>
+      mapInferenceEntity(
+        row,
+        (row.runId ? runsById.get(row.runId) : undefined) ??
+          runsByKey.get(`${row.runBatchId}||${row.modelName}||${row.modelVersion}`) ??
+          runsByKey.get(`${row.runBatchId}||${row.modelName}`)
+      )
+    ),
   };
 }
 
@@ -264,7 +299,6 @@ export async function recomputeCaseSummaryInDb(
       normal_findings = agg.normal_findings,
       suspicious_findings = agg.suspicious_findings,
       uncertain_findings = agg.uncertain_findings,
-      manual_findings = agg.manual_findings,
       total_bboxes = agg.total_bboxes,
       verified_findings = agg.verified_findings,
       conflict_findings = agg.conflict_findings,
@@ -285,7 +319,6 @@ export async function recomputeCaseSummaryInDb(
         COUNT(*) FILTER (WHERE abnormality_status = 'normal')::int AS normal_findings,
         COUNT(*) FILTER (WHERE abnormality_status = 'suspicious')::int AS suspicious_findings,
         COUNT(*) FILTER (WHERE abnormality_status = 'uncertain')::int AS uncertain_findings,
-        COUNT(*) FILTER (WHERE box_count = 0)::int AS manual_findings,
         COALESCE(SUM(box_count), 0)::int AS total_bboxes,
         COUNT(*) FILTER (WHERE verification_status = 'verified')::int AS verified_findings,
         COUNT(*) FILTER (WHERE consensus_status = 'conflict')::int AS conflict_findings,
@@ -297,9 +330,9 @@ export async function recomputeCaseSummaryInDb(
     ) agg
     WHERE c.image_id = ${imageId}
     RETURNING
-      c.image_id, c.split, c.image_url, c.preview_text,
+      c.image_id, c.split, c.preview_text,
       c.total_findings, c.abnormal_findings, c.normal_findings,
-      c.suspicious_findings, c.uncertain_findings, c.manual_findings,
+      c.suspicious_findings, c.uncertain_findings,
       c.total_bboxes, c.verified_findings, c.conflict_findings,
       c.consensus_status
   `);

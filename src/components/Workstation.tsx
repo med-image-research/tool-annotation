@@ -11,6 +11,7 @@ import {
   usePrefetchAdjacentCases,
 } from '@/hooks/useCasesQueries';
 import {
+  useDeleteFindingMutation,
   useLocalFindingUpdater,
   useUpdateFindingMutation,
   useVerifyCaseMutation,
@@ -18,12 +19,13 @@ import {
 import { useResizablePanels } from '@/hooks/useResizablePanels';
 import { useThemeMode } from '@/hooks/useThemeMode';
 import { useWorkstationBoxActions } from '@/hooks/useWorkstationBoxActions';
+import { useWorkstationReviewActions } from '@/hooks/useWorkstationReviewActions';
 import { useWorkstationShortcuts } from '@/hooks/useWorkstationShortcuts';
 import type {
   AuthUser,
   CaseFilter,
   CasesPagePayload,
-  FindingReview,
+  ModelInference,
   XrayCase,
 } from '@/lib/types';
 import { CaseSidebar } from './CaseSidebar';
@@ -31,7 +33,8 @@ import { FindingsPanel } from './FindingsPanel';
 import { ResizeDivider } from './ResizeDivider';
 import { ShortcutsModal } from './ShortcutsModal';
 import { WorkstationHeader } from './WorkstationHeader';
-import { XrayCanvas, type CanvasTool, type SelectedBoxRef } from './XrayCanvas';
+import type { CanvasTool, SelectedBoxRef } from '@/lib/canvas-types';
+import { XrayCanvas } from './XrayCanvas';
 
 interface WorkstationProps {
   initialPage: CasesPagePayload;
@@ -71,13 +74,12 @@ export function Workstation({
     initialCase?.findings[0]?.id ?? null
   );
   const [selectedBox, setSelectedBox] = useState<SelectedBoxRef | null>(null);
-  const [hiddenFindingIds, setHiddenFindingIds] = useState<Set<string>>(() => new Set());
-  const [soloFindingId, setSoloFindingId] = useState<string | null>(null);
+  const [hiddenInferenceIds, setHiddenInferenceIds] = useState<Set<number>>(() => new Set());
+  const modelFilter = 'both';
 
   const [tool, setTool] = useState<CanvasTool>('select');
   const [showAllBoxes, setShowAllBoxes] = useState(true);
   const [showLabels, setShowLabels] = useState(true);
-  const [showGhostOriginal, setShowGhostOriginal] = useState(false);
   const [invertImage, setInvertImage] = useState(false);
   const [brightness, setBrightness] = useState(100);
   const [contrast, setContrast] = useState(100);
@@ -89,7 +91,13 @@ export function Workstation({
   }, [searchInput]);
 
   const casesQuery = useCasesPageQuery(
-    { page, limit: initialPage.limit, filter, q: debouncedQuery },
+    {
+      page,
+      limit: initialPage.limit,
+      filter,
+      q: debouncedQuery,
+      model: modelFilter,
+    },
     initialPage,
     initialFilter
   );
@@ -105,9 +113,8 @@ export function Workstation({
 
   const handleResetCaseUiState = useCallback((firstFindingId: string | null) => {
     setSelectedBox(null);
-    setSoloFindingId(null);
-    setHiddenFindingIds(new Set());
-    if (firstFindingId) setActiveFindingId(firstFindingId);
+    setHiddenInferenceIds(new Set());
+    setActiveFindingId(firstFindingId);
   }, []);
 
   const {
@@ -125,6 +132,7 @@ export function Workstation({
     limit: initialPage.limit,
     filter,
     debouncedQuery,
+    modelFilter,
     setPage,
     onSelectImageId: setSelectedImageId,
     onResetCaseUiState: handleResetCaseUiState,
@@ -134,16 +142,20 @@ export function Workstation({
 
   const patchFindingInCache = useLocalFindingUpdater(selectedImageId);
   const updateFindingMutation = useUpdateFindingMutation(initialUser);
+  const deleteFindingMutation = useDeleteFindingMutation();
   const verifyCaseMutation = useVerifyCaseMutation(initialUser);
-  const saveError = updateFindingMutation.isError || verifyCaseMutation.isError;
+  const saveError =
+    updateFindingMutation.isError ||
+    deleteFindingMutation.isError ||
+    verifyCaseMutation.isError;
 
   const {
     canUndo,
     canRedo,
+    handleApplyBoxes,
     handleUpdateBox,
     handleAddBox,
     handleDeleteBox,
-    handleResetBoxesToOriginal,
     stepHistory,
   } = useWorkstationBoxActions({
     currentCase,
@@ -166,56 +178,60 @@ export function Workstation({
     }
   }, [activeFindingId, currentCase, initialUser]);
 
-  const handleReviewFinding = useCallback(
-    (findingId: string, decision: 'approved' | 'rejected', isFinalResolution = false) => {
-      if (!currentCase) return;
-      updateFindingMutation.mutate({
-        imageId: currentCase.imageId,
-        findingId,
-        patch: { reviewDecision: decision, isFinalResolution },
-      });
-    },
-    [currentCase, updateFindingMutation]
-  );
+  const { handleReviewFinding, handleAdoptReview, handleVerifyAllAndNext } =
+    useWorkstationReviewActions({
+      currentCase,
+      currentUser: initialUser,
+      updateFinding: updateFindingMutation.mutate,
+      verifyCase: verifyCaseMutation.mutate,
+      setActiveFindingId,
+      goNextCase,
+    });
 
-  const handleAdoptReview = useCallback(
-    (findingId: string, review: FindingReview) => {
-      if (!currentCase) return;
-      updateFindingMutation.mutate({
-        imageId: currentCase.imageId,
-        findingId,
-        patch: {
-          findingText: review.findingTextSnapshot,
-          abnormalityTag: review.abnormalityTagSnapshot,
-          boxes: review.boxesSnapshot,
-          reviewDecision: review.decision,
-          isFinalResolution: true,
-        },
-      });
-    },
-    [currentCase, updateFindingMutation]
-  );
-
-  const handleVerifyAllAndNext = useCallback(() => {
-    if (!currentCase) return;
-    if (!isAdjudicatorUser(initialUser)) {
-      verifyCaseMutation.mutate({
-        imageId: currentCase.imageId,
-        verificationStatus: 'verified',
-      });
-    }
-    void goNextCase();
-  }, [currentCase, goNextCase, initialUser, verifyCaseMutation]);
-
-  const handleToggleVisibility = useCallback((findingId: string) => {
-    setSoloFindingId(null);
-    setHiddenFindingIds((prev) => {
+  const handleToggleInferenceVisibility = useCallback((inferenceId: number) => {
+    setShowAllBoxes(true);
+    setHiddenInferenceIds((prev) => {
       const next = new Set(prev);
-      if (next.has(findingId)) next.delete(findingId);
-      else next.add(findingId);
+      if (next.has(inferenceId)) next.delete(inferenceId);
+      else next.add(inferenceId);
       return next;
     });
   }, []);
+
+  const handleDeleteFinding = useCallback(
+    (findingId: string) => {
+      if (!currentCase) return;
+      if (selectedBox?.findingId === findingId) {
+        setSelectedBox(null);
+      }
+      if (activeFindingId === findingId) {
+        const nextFinding = currentCase.findings.find((f) => f.id !== findingId);
+        setActiveFindingId(nextFinding?.id ?? null);
+      }
+      deleteFindingMutation.mutate({
+        imageId: currentCase.imageId,
+        findingId,
+      });
+    },
+    [activeFindingId, currentCase, deleteFindingMutation, selectedBox]
+  );
+
+  const handleApplyInference = useCallback(
+    (findingId: string, inf: ModelInference) => {
+      const boxes = inf.predictedBoxes.map((pb) => pb.box);
+      const scores = inf.predictedBoxes.map((pb) => pb.confidence ?? null);
+      handleApplyBoxes(findingId, boxes, scores);
+      setActiveFindingId(findingId);
+      setShowAllBoxes(true);
+      setHiddenInferenceIds((prev) => {
+        if (!prev.has(inf.id)) return prev;
+        const next = new Set(prev);
+        next.delete(inf.id);
+        return next;
+      });
+    },
+    [handleApplyBoxes]
+  );
 
   const canDrawActive = useMemo(() => {
     const activeFinding =
@@ -262,7 +278,6 @@ export function Workstation({
     onSetTool: handleSetTool,
     onSelectBox: setSelectedBox,
     onSelectFinding: handleSelectFinding,
-    onToggleGhostOriginal: () => setShowGhostOriginal((v) => !v),
     onToggleLabels: () => setShowLabels((v) => !v),
     onToggleInvert: () => setInvertImage((v) => !v),
     onToggleShortcuts: (open) => setShortcutsOpen((v) => open ?? !v),
@@ -271,7 +286,6 @@ export function Workstation({
     onVerifyAllAndNext: handleVerifyAllAndNext,
     onStepHistory: stepHistory,
     onApproveFinding: (id, isFinal) => handleReviewFinding(id, 'approved', isFinal),
-    onToggleVisibility: handleToggleVisibility,
     onDeleteBox: handleDeleteBox,
   });
 
@@ -310,6 +324,7 @@ export function Workstation({
           <>
             <CaseSidebar
               width={leftWidth}
+              currentUser={initialUser}
               cases={caseSummaries}
               totalMatched={totalMatched}
               page={page}
@@ -317,6 +332,7 @@ export function Workstation({
               stats={stats}
               selectedImageId={selectedImageId}
               filter={filter}
+              modelFilter={modelFilter}
               searchQuery={searchInput}
               loadingList={casesQuery.isFetching}
               onFilterChange={(f) => {
@@ -340,15 +356,16 @@ export function Workstation({
               <XrayCanvas
                 key={currentCase.imageId}
                 imageId={currentCase.imageId}
+                currentUser={initialUser}
                 findings={currentCase.findings}
                 activeFindingId={activeFindingId}
                 selectedBox={selectedBox}
-                hiddenFindingIds={hiddenFindingIds}
-                soloFindingId={soloFindingId}
+                hiddenInferenceIds={hiddenInferenceIds}
+                inferences={currentCase.inferences}
+                modelFilter={modelFilter}
                 tool={tool}
                 showAllBoxes={showAllBoxes}
                 showLabels={showLabels}
-                showGhostOriginal={showGhostOriginal}
                 invertImage={invertImage}
                 brightness={brightness}
                 contrast={contrast}
@@ -360,7 +377,6 @@ export function Workstation({
                 onDeleteBox={handleDeleteBox}
                 onToggleShowAllBoxes={() => setShowAllBoxes((v) => !v)}
                 onToggleLabels={() => setShowLabels((v) => !v)}
-                onToggleGhostOriginal={() => setShowGhostOriginal((v) => !v)}
                 onToggleInvert={() => setInvertImage((v) => !v)}
                 onBrightnessChange={setBrightness}
                 onContrastChange={setContrast}
@@ -387,8 +403,13 @@ export function Workstation({
                   currentUser={initialUser}
                   activeFindingId={activeFindingId}
                   selectedBox={selectedBox}
-                  hiddenFindingIds={hiddenFindingIds}
-                  soloFindingId={soloFindingId}
+                  hiddenInferenceIds={hiddenInferenceIds}
+                  modelFilter={modelFilter}
+                  deletingFindingId={
+                    deleteFindingMutation.isPending
+                      ? deleteFindingMutation.variables?.findingId ?? null
+                      : null
+                  }
                   onSelectFinding={handleSelectFinding}
                   onSelectBox={(ref) => {
                     setSelectedBox(ref);
@@ -397,29 +418,10 @@ export function Workstation({
                   onStartDrawForFinding={(findingId) => {
                     setActiveFindingId(findingId);
                     setShowAllBoxes(true);
-                    setHiddenFindingIds((prev) => {
-                      const next = new Set(prev);
-                      next.delete(findingId);
-                      return next;
-                    });
                     setTool('draw');
                   }}
                   onDeleteBox={handleDeleteBox}
-                  onResetBoxesToOriginal={handleResetBoxesToOriginal}
-                  onToggleVisibility={handleToggleVisibility}
-                  onShowAllFindings={() => {
-                    setShowAllBoxes(true);
-                    setSoloFindingId(null);
-                    setHiddenFindingIds(new Set());
-                  }}
-                  onHideAllFindings={() => {
-                    setSoloFindingId(null);
-                    setHiddenFindingIds(new Set(currentCase.findings.map((f) => f.id)));
-                  }}
-                  onToggleSolo={(findingId) => {
-                    setShowAllBoxes(true);
-                    setSoloFindingId((prev) => (prev === findingId ? null : findingId));
-                  }}
+                  onToggleInferenceVisibility={handleToggleInferenceVisibility}
                   onEditFindingText={(findingId, findingText, abnormalityTag) =>
                     updateFindingMutation.mutate({
                       imageId: currentCase.imageId,
@@ -427,6 +429,7 @@ export function Workstation({
                       patch: { findingText, abnormalityTag },
                     })
                   }
+                  onDeleteFinding={handleDeleteFinding}
                   onReviewFinding={handleReviewFinding}
                   onAdoptReview={handleAdoptReview}
                   onUpdateNote={(findingId, doctorNote) =>
@@ -436,6 +439,7 @@ export function Workstation({
                       patch: { doctorNote },
                     })
                   }
+                  onApplyInference={handleApplyInference}
                   onVerifyAllAndNext={handleVerifyAllAndNext}
                   onNextCase={() => void goNextCase()}
                   hasNextCase={hasNextCase}

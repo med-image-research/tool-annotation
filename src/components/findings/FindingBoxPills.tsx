@@ -1,60 +1,61 @@
 'use client';
 
-import { RotateCcw, SquarePlus, Trash2 } from 'lucide-react';
+import { SquarePlus, Trash2 } from 'lucide-react';
 import { isAbnormalFocus } from '@/domain/abnormality';
-import { boxesEqual } from '@/domain/bbox';
 import type { FindingColor } from '@/lib/colors';
+import { formatConfidence } from '@/lib/format';
 import type { ReferenceFinding } from '@/lib/types';
-import type { SelectedBoxRef } from '../XrayCanvas';
+import type { SelectedBoxRef } from '@/lib/canvas-types';
 
 interface FindingBoxPillsProps {
   finding: ReferenceFinding;
   color: FindingColor;
   selectedBox: SelectedBoxRef | null;
+  hasInferences?: boolean;
   onSelectFinding: () => void;
   onSelectBox: (ref: SelectedBoxRef) => void;
   onStartDraw: () => void;
   onDeleteBox: (boxIndex: number) => void;
-  onResetOriginal: () => void;
 }
 
 export function FindingBoxPills({
   finding,
   color,
   selectedBox,
+  hasInferences = false,
   onSelectFinding,
   onSelectBox,
   onStartDraw,
   onDeleteBox,
-  onResetOriginal,
 }: FindingBoxPillsProps) {
   const isNormal = finding.abnormalityStatus === 'normal';
   if (isNormal && finding.boxes.length === 0) {
     return null;
   }
 
-  const isModifiedBoxes = !boxesEqual(finding.boxes, finding.originalBoxes);
   const abnormal = isAbnormalFocus(finding.abnormalityStatus);
 
   return (
     <div className="flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
       {finding.boxes.length === 0 ? (
-        <span
-          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] border ${
-            abnormal
-              ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
-              : 'bg-[var(--bg-control)] text-[var(--text-muted)] border-[var(--border-main)]'
-          }`}
-        >
-          {abnormal ? 'Chưa có BBox' : '0 BBox'}
-        </span>
+        !hasInferences && (
+          <span
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] border ${
+              abnormal
+                ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                : 'bg-[var(--bg-control)] text-[var(--text-muted)] border-[var(--border-main)]'
+            }`}
+          >
+            {abnormal ? 'Chưa có BBox' : '0 BBox'}
+          </span>
+        )
       ) : (
         finding.boxes.map((b, bIdx) => {
           const boxSelected =
             selectedBox?.findingId === finding.id && selectedBox?.boxIndex === bIdx;
           const score = finding.boxScores?.[bIdx];
           const scorePct =
-            score !== null && score !== undefined ? `${Math.round(score * 100)}%` : null;
+            score !== null && score !== undefined ? formatConfidence(score) : null;
 
           return (
             <div
@@ -103,18 +104,6 @@ export function FindingBoxPills({
         >
           <SquarePlus className="w-3 h-3" />
           Vẽ box
-        </button>
-      )}
-
-      {isModifiedBoxes && (
-        <button
-          type="button"
-          onClick={onResetOriginal}
-          title="Khôi phục về BBox gốc"
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-[var(--bg-control)] text-[var(--text-secondary)] border border-[var(--border-main)] hover:text-[var(--text-primary)] transition-colors"
-        >
-          <RotateCcw className="w-3 h-3" />
-          Box gốc
         </button>
       )}
     </div>

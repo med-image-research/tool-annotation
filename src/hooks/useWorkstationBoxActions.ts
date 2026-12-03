@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useRef } from 'react';
-import type { CanvasTool, SelectedBoxRef } from '@/components/XrayCanvas';
+import type { CanvasTool, SelectedBoxRef } from '@/lib/canvas-types';
 import type { BoundingBox, FindingPatchInput, ReferenceFinding, XrayCase } from '@/lib/types';
 import { useBoxHistory } from './useBoxHistory';
 
@@ -87,11 +87,11 @@ export function useWorkstationBoxActions({
   );
 
   const handleAddBox = useCallback(
-    (findingId: string, newBox: BoundingBox) => {
+    (findingId: string, newBox: BoundingBox, score: number | null = null) => {
       const target = currentCase?.findings.find((f) => f.id === findingId);
       if (!target) return;
       const nextBoxes = [...target.boxes.map((b) => [...b] as BoundingBox), newBox];
-      const nextScores = [...(target.boxScores ?? []), null];
+      const nextScores = [...(target.boxScores ?? []), score];
       applyBoxEdit(findingId, nextBoxes, nextScores);
       setSelectedBox({ findingId, boxIndex: nextBoxes.length - 1 });
       setTool('select');
@@ -107,19 +107,6 @@ export function useWorkstationBoxActions({
         findingId,
         target.boxes.filter((_, i) => i !== boxIndex),
         (target.boxScores ?? []).filter((_, i) => i !== boxIndex)
-      );
-      setSelectedBox(null);
-    },
-    [applyBoxEdit, currentCase, setSelectedBox]
-  );
-
-  const handleResetBoxesToOriginal = useCallback(
-    (findingId: string) => {
-      const target = currentCase?.findings.find((f) => f.id === findingId);
-      if (!target) return;
-      applyBoxEdit(
-        findingId,
-        target.originalBoxes.map((b) => [...b] as BoundingBox)
       );
       setSelectedBox(null);
     },
@@ -143,10 +130,10 @@ export function useWorkstationBoxActions({
   return {
     canUndo,
     canRedo,
+    handleApplyBoxes: applyBoxEdit,
     handleUpdateBox,
     handleAddBox,
     handleDeleteBox,
-    handleResetBoxesToOriginal,
     stepHistory,
   };
 }

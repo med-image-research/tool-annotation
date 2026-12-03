@@ -30,7 +30,7 @@ async function CaseLoader({
   ]);
   const decodedId = decodeURIComponent(imageId);
   const targetId = decodedId || initialPage.cases[0]?.imageId || null;
-  const initialCase = targetId ? await getCaseDetail(targetId) : null;
+  const initialCase = targetId ? await getCaseDetail(targetId, initialUser) : null;
 
   return (
     <Workstation

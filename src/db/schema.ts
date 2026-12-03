@@ -31,22 +31,18 @@ export const cases = pgTable(
   {
     imageId: text('image_id').primaryKey(),
     split: text('split').notNull().default('train'),
-    imageUrl: text('image_url').notNull().default(''),
     rawFindingText: text('raw_finding_text').notNull().default(''),
     rawImpressionText: text('raw_impression_text').notNull().default(''),
     atomicImpression: jsonb('atomic_impression')
       .$type<AtomicImpressionItem[]>()
       .notNull()
       .default([]),
-    findingStats: text('finding_stats').notNull().default(''),
-    impressionStats: text('impression_stats').notNull().default(''),
     previewText: text('preview_text').notNull().default(''),
     totalFindings: integer('total_findings').notNull().default(0),
     abnormalFindings: integer('abnormal_findings').notNull().default(0),
     normalFindings: integer('normal_findings').notNull().default(0),
     suspiciousFindings: integer('suspicious_findings').notNull().default(0),
     uncertainFindings: integer('uncertain_findings').notNull().default(0),
-    manualFindings: integer('manual_findings').notNull().default(0),
     totalBboxes: integer('total_bboxes').notNull().default(0),
     verifiedFindings: integer('verified_findings').notNull().default(0),
     conflictFindings: integer('conflict_findings').notNull().default(0),
@@ -62,7 +58,6 @@ export const cases = pgTable(
     index('idx_cases_split_status').on(table.split, table.consensusStatus, table.imageId),
     index('idx_cases_abnormal').on(table.abnormalFindings, table.imageId),
     index('idx_cases_bboxes').on(table.totalBboxes, table.imageId),
-    index('idx_cases_manual').on(table.manualFindings, table.imageId),
   ]
 );
 
@@ -79,10 +74,8 @@ export const referenceFindings = pgTable(
     originalFindingText: text('original_finding_text').notNull().default(''),
     abnormalityTag: text('abnormality_tag').notNull().default('BÌNH THƯỜNG'),
     abnormalityStatus: text('abnormality_status').notNull().default('normal'),
-    csvStatus: text('csv_status').notNull().default('Pending'),
     boxes: jsonb('boxes').$type<BoundingBox[]>().notNull().default([]),
     boxScores: jsonb('box_scores').$type<(number | null)[]>().notNull().default([]),
-    originalBoxes: jsonb('original_boxes').$type<BoundingBox[]>().notNull().default([]),
     boxCount: integer('box_count').notNull().default(0),
     verificationStatus: text('verification_status').notNull().default('pending'),
     consensusStatus: text('consensus_status').notNull().default('pending'),
@@ -90,7 +83,6 @@ export const referenceFindings = pgTable(
       onDelete: 'set null',
     }),
     doctorNote: text('doctor_note').notNull().default(''),
-    impressionRelevancePrior: text('impression_relevance_prior').notNull().default('yes'),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -131,10 +123,29 @@ export const findingReviews = pgTable(
   ]
 );
 
+export const inferenceRuns = pgTable(
+  'inference_runs',
+  {
+    runId: text('run_id').primaryKey(),
+    runBatchId: text('run_batch_id').notNull().default(''),
+    modelName: text('model_name').notNull(),
+    modelVersion: text('model_version').notNull().default(''),
+    configuration: jsonb('configuration').$type<Record<string, unknown>>(),
+    environment: jsonb('environment').$type<Record<string, unknown>>(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('idx_inference_runs_batch_model').on(table.runBatchId, table.modelName),
+  ]
+);
+
 export const modelInferences = pgTable(
   'model_inferences',
   {
     id: bigserial('id', { mode: 'number' }).primaryKey(),
+    runId: text('run_id').references(() => inferenceRuns.runId, {
+      onDelete: 'set null',
+    }),
     imageId: text('image_id')
       .notNull()
       .references(() => cases.imageId, { onDelete: 'cascade' }),
@@ -145,19 +156,15 @@ export const modelInferences = pgTable(
     modelName: text('model_name').notNull(),
     modelVersion: text('model_version').notNull().default(''),
     predictedFinding: text('predicted_finding').notNull().default(''),
-    predictedAbnormality: text('predicted_abnormality').notNull().default(''),
     predictedBoxes: jsonb('predicted_boxes').$type<PredictedBox[]>().notNull().default([]),
     latencyMs: integer('latency_ms'),
     rawOutput: jsonb('raw_output'),
     isSelected: boolean('is_selected').notNull().default(false),
-    isStarred: boolean('is_starred').notNull().default(false),
-    evaluatedBy: text('evaluated_by').references(() => users.id, {
-      onDelete: 'set null',
-    }),
-    evalNote: text('eval_note').notNull().default(''),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     index('idx_model_inferences_image_model').on(table.imageId, table.modelName),
+    index('idx_model_inferences_finding_model').on(table.findingId, table.modelName),
+    index('idx_model_inferences_run_id').on(table.runId),
   ]
 );

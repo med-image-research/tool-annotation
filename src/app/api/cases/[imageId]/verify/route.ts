@@ -1,7 +1,7 @@
 import type { NextRequest } from 'next/server';
 import type { VerificationStatus } from '@/lib/types';
 import { getSessionUser } from '@/server/auth.service';
-import { verifyCaseFindings } from '@/server/findings.service';
+import { verifyCaseFindings } from '@/server/case-verification.service';
 
 export async function POST(
   req: NextRequest,

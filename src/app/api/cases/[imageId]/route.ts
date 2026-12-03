@@ -1,5 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { connection } from 'next/server';
+import { getSessionUser } from '@/server/auth.service';
 import { getCaseDetail } from '@/server/cases.service';
 
 export async function GET(
@@ -9,7 +10,8 @@ export async function GET(
   await connection();
   try {
     const { imageId } = await ctx.params;
-    const detail = await getCaseDetail(decodeURIComponent(imageId));
+    const user = await getSessionUser();
+    const detail = await getCaseDetail(decodeURIComponent(imageId), user);
     if (!detail) {
       return Response.json({ error: 'Case not found' }, { status: 404 });
     }

@@ -15,14 +15,12 @@ const SHORTCUTS = [
   { keys: 'H', desc: 'Chuyển sang công cụ Kéo ảnh (Pan)' },
   { keys: '0 hoặc R', desc: 'Đưa ảnh vừa khít khung nhìn (Fit)' },
   { keys: 'I', desc: 'Đảo ngược âm bản / dương bản phim X-quang' },
-  { keys: 'G', desc: 'Hiện/Ẩn viền nét đứt BBox gốc để đối chiếu' },
   { keys: 'L', desc: 'Hiện/Ẩn nhãn RF trên ảnh' },
-  { keys: '1', desc: 'Đánh dấu Finding đang chọn là Phù hợp' },
-  { keys: '3', desc: 'Ẩn/Hiện BBox của Finding đang chọn' },
+  { keys: '1', desc: 'Xác nhận Ground-truth cho Finding đang chọn' },
   { keys: '↑ / ↓', desc: 'Chuyển nhanh giữa các Finding trên cùng ảnh' },
   { keys: '[ / ]', desc: 'Chuyển sang ca trước / ca tiếp theo' },
   { keys: 'Ctrl + Enter', desc: 'Xác nhận toàn bộ Finding của ca & qua ca tiếp' },
-  { keys: 'Ctrl + Z / Shift+Z', desc: 'Hoàn tác / Làm lại chỉnh sửa BBox' },
+  { keys: 'Ctrl + Z / Ctrl + Y', desc: 'Hoàn tác / Làm lại chỉnh sửa BBox' },
   { keys: 'Delete / Backspace', desc: 'Xóa BBox đang được chọn' },
 ];
 

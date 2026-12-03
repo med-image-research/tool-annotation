@@ -20,7 +20,8 @@ export function useCasesPageQuery(
     params.page === initialPage.page &&
     params.limit === initialPage.limit &&
     params.filter === initialFilter &&
-    params.q === '';
+    params.q === '' &&
+    (params.model === undefined || params.model === 'both');
 
   return useQuery({
     queryKey: workstationKeys.casesPage(params),

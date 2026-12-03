@@ -1,19 +1,25 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   Box,
   CheckCheck,
   ChevronDown,
   ChevronUp,
-  Eye,
-  EyeOff,
   FileText,
 } from 'lucide-react';
-import { isAdjudicatorUser } from '@/domain/consensus';
-import type { AuthUser, FindingReview, XrayCase } from '@/lib/types';
-import type { SelectedBoxRef } from './XrayCanvas';
+import { findFindingMissingBoxes, isAdjudicatorUser } from '@/domain/consensus';
+import { deriveCaseSummary } from '@/domain/case-summary';
+import { countInferenceBoxes } from '@/domain/inferences';
+import type {
+  AuthUser,
+  FindingReview,
+  ModelInference,
+  XrayCase,
+} from '@/lib/types';
+import type { SelectedBoxRef } from '@/lib/canvas-types';
 import { FindingCard } from './findings/FindingCard';
 import { RawReportSection } from './findings/RawReportSection';
 
@@ -25,29 +31,28 @@ interface FindingsPanelProps {
   currentUser: AuthUser | null;
   activeFindingId: string | null;
   selectedBox: SelectedBoxRef | null;
-  hiddenFindingIds: Set<string>;
-  soloFindingId: string | null;
+  hiddenInferenceIds: Set<number>;
+  modelFilter: string;
+  deletingFindingId: string | null;
   onSelectFinding: (findingId: string) => void;
   onSelectBox: (ref: SelectedBoxRef) => void;
   onStartDrawForFinding: (findingId: string) => void;
   onDeleteBox: (findingId: string, boxIndex: number) => void;
-  onResetBoxesToOriginal: (findingId: string) => void;
-  onToggleVisibility: (findingId: string) => void;
-  onShowAllFindings: () => void;
-  onHideAllFindings: () => void;
-  onToggleSolo: (findingId: string) => void;
+  onToggleInferenceVisibility: (inferenceId: number) => void;
   onEditFindingText: (
     findingId: string,
     findingText: string,
     abnormalityTag: string
   ) => void;
+  onDeleteFinding: (findingId: string) => void;
   onReviewFinding: (
     findingId: string,
-    decision: 'approved' | 'rejected',
+    decision: 'approved' | 'rejected' | 'draft',
     isFinalResolution?: boolean
   ) => void;
   onAdoptReview: (findingId: string, review: FindingReview) => void;
   onUpdateNote: (findingId: string, note: string) => void;
+  onApplyInference: (findingId: string, inference: ModelInference) => void;
   onVerifyAllAndNext: () => void;
   onNextCase: () => void;
   hasNextCase: boolean;
@@ -59,39 +64,60 @@ export function FindingsPanel({
   currentUser,
   activeFindingId,
   selectedBox,
-  hiddenFindingIds,
-  soloFindingId,
+  hiddenInferenceIds,
+  modelFilter,
+  deletingFindingId,
   onSelectFinding,
   onSelectBox,
   onStartDrawForFinding,
   onDeleteBox,
-  onResetBoxesToOriginal,
-  onToggleVisibility,
-  onShowAllFindings,
-  onHideAllFindings,
-  onToggleSolo,
+  onToggleInferenceVisibility,
   onEditFindingText,
+  onDeleteFinding,
   onReviewFinding,
   onAdoptReview,
   onUpdateNote,
+  onApplyInference,
   onVerifyAllAndNext,
   onNextCase,
   hasNextCase,
 }: FindingsPanelProps) {
   const findings = xrayCase.findings;
   const isAdjudicator = isAdjudicatorUser(currentUser);
-  const conflictCount = findings.filter((f) => f.consensusStatus === 'conflict').length;
+  const summary = useMemo(() => deriveCaseSummary(xrayCase), [xrayCase]);
+  const conflictCount = summary.conflictFindings;
 
   const [expandedNotes, setExpandedNotes] = useState<Record<string, boolean>>({});
   const [panelFilter, setPanelFilter] = useState<FindingPanelFilter>(() =>
     isAdjudicator && conflictCount > 0 ? 'conflict' : 'all'
   );
   const [showRawReport, setShowRawReport] = useState(false);
+  const [verifyAllWarning, setVerifyAllWarning] = useState<string | null>(null);
 
-  const verifiedCount = findings.filter((f) => f.verificationStatus === 'verified').length;
-  const totalCaseBboxes = findings.reduce((sum, f) => sum + f.boxes.length, 0);
-  const abnormalCount = findings.filter((f) => f.abnormalityStatus !== 'normal').length;
-  const normalCount = findings.filter((f) => f.abnormalityStatus === 'normal').length;
+  const missingAbnormalFinding = useMemo(
+    () => findFindingMissingBoxes(findings, currentUser),
+    [currentUser, findings]
+  );
+
+  const inferencesByFinding = useMemo(() => {
+    const map = new Map<string, ModelInference[]>();
+    for (const inf of xrayCase.inferences ?? []) {
+      if (!inf.findingId) continue;
+      const list = map.get(inf.findingId) ?? [];
+      list.push(inf);
+      map.set(inf.findingId, list);
+    }
+    for (const list of map.values()) {
+      list.sort((a, b) => a.modelName.localeCompare(b.modelName));
+    }
+    return map;
+  }, [xrayCase.inferences]);
+
+  const verifiedCount = summary.verifiedFindings;
+  const totalManualBboxes = summary.totalBboxes;
+  const totalAiBboxes = countInferenceBoxes(xrayCase.inferences, modelFilter);
+  const normalCount = summary.normalFindings;
+  const abnormalCount = findings.length - normalCount;
 
   const filteredFindings = findings.filter((f) => {
     if (panelFilter === 'conflict') return f.consensusStatus === 'conflict';
@@ -99,8 +125,6 @@ export function FindingsPanel({
     if (panelFilter === 'normal') return f.abnormalityStatus === 'normal';
     return true;
   });
-
-  const anyHidden = hiddenFindingIds.size > 0 || soloFindingId !== null;
 
   const filterTabs: Array<{ id: FindingPanelFilter; label: string }> = [
     ...(isAdjudicator
@@ -117,46 +141,33 @@ export function FindingsPanel({
       className="shrink-0 border-l border-[var(--border-main)] bg-[var(--bg-panel)] flex flex-col min-h-0"
     >
       <div className="px-4 py-3 border-b border-[var(--border-main)] space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)] truncate">
-                Reference Findings
-              </h2>
-              <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-[var(--accent-bg)] text-[var(--accent-text)] border border-[var(--accent-border)]">
-                {verifiedCount}/{findings.length}
-              </span>
-              <span className="inline-flex items-center gap-1 font-mono text-[11px] px-1.5 py-0.5 rounded bg-[var(--bg-control)] text-[var(--text-primary)] border border-[var(--border-main)]">
-                <Box className="w-3 h-3 text-sky-500" />
-                {totalCaseBboxes} BBox
-              </span>
-            </div>
-            <p className="text-[11px] text-[var(--text-muted)] mt-0.5 truncate">
-              Ca <span className="font-mono text-[var(--text-secondary)]">{xrayCase.imageId}</span> · Màu badge trùng màu BBox
-            </p>
-          </div>
-
-          <div className="flex items-center gap-1 shrink-0">
-            {anyHidden ? (
-              <button
-                type="button"
-                onClick={onShowAllFindings}
-                className="px-2 py-1 rounded text-[11px] font-medium bg-[var(--accent-bg)] text-[var(--accent-text)] border border-[var(--accent-border)] hover:opacity-90 transition-opacity flex items-center gap-1"
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <h2 className="text-sm font-semibold text-[var(--text-primary)] truncate">
+              Reference Findings
+            </h2>
+            <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-[var(--accent-bg)] text-[var(--accent-text)] border border-[var(--accent-border)]">
+              {verifiedCount}/{findings.length}
+            </span>
+            <span
+              title="Tổng số BBox đã chọn/vẽ của ca này"
+              className="inline-flex items-center gap-1 font-mono text-[11px] px-1.5 py-0.5 rounded bg-[var(--bg-control)] text-[var(--text-primary)] border border-[var(--border-main)]"
+            >
+              <Box className="w-3 h-3 text-emerald-500" />
+              {totalManualBboxes} BBox
+            </span>
+            {totalAiBboxes > 0 && (
+              <span
+                title="Tổng số BBox do model AI gợi ý cho ca này"
+                className="inline-flex items-center gap-1 font-mono text-[11px] px-1.5 py-0.5 rounded bg-[var(--bg-control)] text-[var(--text-secondary)] border border-[var(--border-main)]"
               >
-                <Eye className="w-3 h-3" />
-                Hiện
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onHideAllFindings}
-                className="px-2 py-1 rounded text-[11px] font-medium bg-[var(--bg-control)] text-[var(--text-secondary)] border border-[var(--border-main)] hover:text-[var(--text-primary)] transition-colors flex items-center gap-1"
-              >
-                <EyeOff className="w-3 h-3" />
-                Ẩn hết
-              </button>
+                AI: {totalAiBboxes}
+              </span>
             )}
           </div>
+          <p className="text-[11px] text-[var(--text-muted)] mt-0.5 truncate">
+            Ca <span className="font-mono text-[var(--text-secondary)]">{xrayCase.imageId}</span>
+          </p>
         </div>
 
         <div className="flex items-center justify-between gap-2">
@@ -223,26 +234,26 @@ export function FindingsPanel({
               finding={f}
               currentUser={currentUser}
               isActive={f.id === activeFindingId}
-              isHidden={
-                soloFindingId !== null ? soloFindingId !== f.id : hiddenFindingIds.has(f.id)
-              }
-              isSolo={soloFindingId === f.id}
               noteExpanded={Boolean(expandedNotes[f.id])}
               selectedBox={selectedBox}
+              inferences={inferencesByFinding.get(f.id)}
+              modelFilter={modelFilter}
+              hiddenInferenceIds={hiddenInferenceIds}
+              isDeleting={deletingFindingId === f.id}
               onSelect={() => onSelectFinding(f.id)}
               onSelectBox={onSelectBox}
               onStartDraw={() => onStartDrawForFinding(f.id)}
               onDeleteBox={(boxIdx) => onDeleteBox(f.id, boxIdx)}
-              onResetOriginal={() => onResetBoxesToOriginal(f.id)}
-              onToggleVisibility={() => onToggleVisibility(f.id)}
-              onToggleSolo={() => onToggleSolo(f.id)}
+              onToggleInferenceVisibility={onToggleInferenceVisibility}
               onEditFindingText={(text, tag) => onEditFindingText(f.id, text, tag)}
+              onDeleteFinding={() => onDeleteFinding(f.id)}
               onReview={(decision, isFinal) => onReviewFinding(f.id, decision, isFinal)}
               onAdoptReview={(review) => onAdoptReview(f.id, review)}
               onToggleNote={() =>
                 setExpandedNotes((prev) => ({ ...prev, [f.id]: !prev[f.id] }))
               }
               onUpdateNote={(note) => onUpdateNote(f.id, note)}
+              onApplyInference={(inf) => onApplyInference(f.id, inf)}
             />
           ))
         )}
@@ -269,14 +280,30 @@ export function FindingsPanel({
           </button>
         ) : (
           <>
+            {verifyAllWarning && missingAbnormalFinding && (
+              <div className="mb-2 rounded-lg bg-amber-500/12 border border-amber-500/35 px-2.5 py-1.5 flex items-start gap-1.5 text-[11px] text-amber-800 dark:text-amber-300">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span>{verifyAllWarning}</span>
+              </div>
+            )}
             <button
               type="button"
-              onClick={onVerifyAllAndNext}
+              onClick={() => {
+                if (missingAbnormalFinding) {
+                  setVerifyAllWarning(
+                    `${missingAbnormalFinding.rfLabel} chưa có BBox ground-truth. Hãy chọn Dùng / kéo vẽ BBox hoặc bấm Không đồng ý.`
+                  );
+                  onSelectFinding(missingAbnormalFinding.id);
+                  return;
+                }
+                setVerifyAllWarning(null);
+                onVerifyAllAndNext();
+              }}
               className="w-full h-10 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 active:bg-sky-700 text-white font-semibold text-xs flex items-center justify-center gap-2 transition-colors shadow-sm"
             >
               <CheckCheck className="w-4 h-4" />
               <span>
-                {hasNextCase ? 'Đồng ý tất cả & Sang ca tiếp' : 'Đồng ý tất cả'}
+                {hasNextCase ? 'Xác nhận tất cả & Sang ca tiếp' : 'Xác nhận tất cả'}
               </span>
               {hasNextCase && <ArrowRight className="w-4 h-4" />}
             </button>
