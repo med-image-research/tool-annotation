@@ -11,7 +11,8 @@ function normText(s) {
   return String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
-export function parseInferenceRuns(rawText) {
+export function parseInferenceRuns(rawText, options = {}) {
+  const modelFilter = options.modelName ? String(options.modelName).trim() : null;
   const lines = rawText.replace(/^\uFEFF/, '')
     .split(/\r?\n/)
     .map((l) => l.trim())
@@ -25,6 +26,7 @@ export function parseInferenceRuns(rawText) {
     const runId = String(obj.runId ?? obj.run_id ?? '').trim();
     const modelName = String(obj.modelName ?? obj.model_name ?? '').trim();
     if (!runId || !modelName) continue;
+    if (modelFilter && modelName !== modelFilter) continue;
     const cfg = obj.configuration ?? obj.config ?? null;
     const env = obj.environment ?? obj.env ?? cfg?.environment ?? null;
     runs.set(runId, {
@@ -39,10 +41,11 @@ export function parseInferenceRuns(rawText) {
   return [...runs.values()];
 }
 
-export function prepareColabResults(items, rfRows, defaultBatchId) {
+export function prepareColabResults(items, rfRows, defaultBatchId, options = {}) {
   if (!Array.isArray(items) || items.length === 0) {
     throw new Error('Input JSON must be a non-empty array');
   }
+  const modelFilter = options.modelName ? String(options.modelName).trim() : null;
   const rfById = new Map();
   const rfByImageText = new Map();
   for (const r of rfRows) {
@@ -66,6 +69,9 @@ export function prepareColabResults(items, rfRows, defaultBatchId) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) {
       throw new Error('Each inference result must be an object');
     }
+    const modelName = String(item.modelName ?? item.model_name ?? 'colab_detector');
+    if (modelFilter && modelName !== modelFilter) continue;
+
     const imageId = String(item.imageId ?? item.image_id ?? '').trim();
     if (!imageId) continue;
 
@@ -98,7 +104,6 @@ export function prepareColabResults(items, rfRows, defaultBatchId) {
     if (!resolvedFindingId && candidateId) continue;
 
     const runBatchId = String(item.runBatchId ?? item.run_batch_id ?? defaultBatchId);
-    const modelName = String(item.modelName ?? item.model_name ?? 'colab_detector');
     const modelVersion = String(item.modelVersion ?? item.model_version ?? '');
     const rawRunId = item.runId ?? item.run_id;
     const predictedFinding = String(

@@ -62,6 +62,15 @@ pnpm test
 pnpm build
 ```
 
+### Đồng bộ kết quả inference
+
+Khi có `DATABASE_URL`, chạy `pnpm db:sync-inferences` để nạp CURE từ
+`data/inference_runs.jsonl` và `data/model_inferences_staging_CURE_MedGrounder.json`,
+còn MedGrounder từ `data/inference_runs_medgrounder.jsonl` và
+`data/model_inferences_staging_medgrounder.json`. Lệnh kiểm tra cả hai nguồn trước khi
+ghi và thay thế các inference cũ theo từng model, để không giữ lại kết quả
+MedGrounder từ batch cũ.
+
 - `src/domain/`: logic thuần cho bounding box, consensus, thống kê và cập nhật optimistic; không phụ thuộc React hay database.
 - `src/shared/`: bộ đọc CSV và chuẩn hóa bbox dùng chung giữa ứng dụng TypeScript và script Node; JavaScript có JSDoc và bật kiểm tra kiểu.
 - `scripts/lib/`: đọc cấu hình, chuẩn bị dữ liệu Colab và ghi inference. Thay thế batch chạy trong một transaction để giữ dữ liệu cũ nếu ghi lỗi.

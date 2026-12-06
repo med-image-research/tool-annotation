@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseInferenceRuns, prepareColabResults } from '../scripts/lib/colab-results.mjs';
 import { replaceModelInferences } from '../scripts/lib/inference-import.repository.mjs';
+import { MODEL_SOURCES, prepareModelSource } from '../scripts/lib/inference-sources.mjs';
 
 const references = [
   { id: 'VX-1-RF1', image_id: 'VX-1', finding_text: 'Updated finding', original_finding_text: 'Original finding' },
@@ -81,4 +82,96 @@ test('replacement passes delete and all insert chunks to one transaction', async
 
   sql.transaction = async () => { throw new Error('insert failed'); };
   await assert.rejects(replaceModelInferences(sql, rows, []), /insert failed/);
+});
+
+test('modelName filter isolates a single model and replaceByModel prunes old model runs', async () => {
+  const { rows, batchModelPairs } = prepareColabResults([
+    { imageId: 'VX-1', findingId: 'VX-1-RF1', modelName: 'CURE', runBatchId: 'old' },
+    { imageId: 'VX-1', findingId: 'VX-1-RF2', modelName: 'MedGrounder', runBatchId: 'old' },
+  ], references, 'batch', { modelName: 'CURE' });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].model_name, 'CURE');
+  assert.deepEqual(batchModelPairs, [{ run_batch_id: 'old', model_name: 'CURE' }]);
+
+  const runs = parseInferenceRuns([
+    JSON.stringify({ run_id: 'r1', model_name: 'CURE' }),
+    JSON.stringify({ run_id: 'r2', model_name: 'MedGrounder' }),
+  ].join('\n'), { modelName: 'MedGrounder' });
+  assert.deepEqual(runs.map((r) => r.run_id), ['r2']);
+
+  let transaction;
+  const sql = (strings, ...values) => ({
+    text: strings.join('?'),
+    values,
+    then(resolve) {
+      resolve([{ run_id: 'r-new' }]);
+    },
+  });
+  sql.transaction = async (queries) => { transaction = queries; };
+  await replaceModelInferences(
+    sql,
+    [{ run_id: 'r-new', image_id: 'VX-1', finding_id: 'VX-1-RF1', run_batch_id: 'new', model_name: 'MedGrounder' }],
+    [{ run_batch_id: 'new', model_name: 'MedGrounder' }],
+    { replaceByModel: true }
+  );
+  assert.equal(transaction.length, 3);
+  assert.match(transaction[0].text, /WHERE mi\.model_name = x\.model_name/);
+  assert.match(transaction[2].text, /DELETE FROM inference_runs ir/);
+  await assert.rejects(
+    replaceModelInferences(sql, [{ run_id: 'r-new' }], [], { replaceByModel: true }),
+    /requires at least one batch\/model pair/
+  );
+});
+
+test('configured sources keep CURE on old files and MedGrounder on updated files', () => {
+  assert.deepEqual(MODEL_SOURCES, [
+    {
+      modelName: 'CURE',
+      runsFile: 'data/inference_runs.jsonl',
+      resultsFile: 'data/model_inferences_staging_CURE_MedGrounder.json',
+    },
+    {
+      modelName: 'MedGrounder',
+      runsFile: 'data/inference_runs_medgrounder.jsonl',
+      resultsFile: 'data/model_inferences_staging_medgrounder.json',
+    },
+  ]);
+});
+
+test('source preparation selects one model and checks inference run metadata', () => {
+  const source = MODEL_SOURCES[0];
+  const runsText = [
+    { run_id: 'cure-run', model_name: 'CURE' },
+    { run_id: 'med-run', model_name: 'MedGrounder' },
+  ].map(JSON.stringify).join('\n');
+  const resultsText = JSON.stringify([
+    { imageId: 'VX-1', findingId: 'VX-1-RF1', modelName: 'CURE', runId: 'cure-run' },
+    { imageId: 'VX-1', findingId: 'VX-1-RF2', modelName: 'MedGrounder', runId: 'med-run' },
+  ]);
+  const prepared = prepareModelSource(source, runsText, resultsText, references);
+  assert.equal(prepared.rows.length, 1);
+  assert.equal(prepared.rows[0].run_id, 'cure-run');
+  assert.deepEqual(prepared.runs.map((run) => run.run_id), ['cure-run']);
+
+  assert.throws(
+    () => prepareModelSource(source, runsText, resultsText.replace('cure-run', 'missing-run'), references),
+    /no matching run metadata/
+  );
+  assert.throws(
+    () => prepareModelSource(source, runsText, JSON.stringify([{ modelName: 'MedGrounder' }]), references),
+    /No CURE runs or inference rows/
+  );
+  assert.throws(
+    () => prepareModelSource(source, runsText, JSON.stringify([
+      { imageId: 'VX-1', findingId: 'missing', modelName: 'CURE', runId: 'cure-run' },
+    ]), references),
+    /No CURE runs or inference rows/
+  );
+  assert.throws(
+    () => prepareModelSource(source, runsText, JSON.stringify([
+      { imageId: 'VX-1', findingId: 'VX-1-RF1', modelName: 'CURE', runId: 'cure-run' },
+      { imageId: 'VX-1', findingId: 'missing', modelName: 'CURE', runId: 'cure-run' },
+    ]), references),
+    /prepared 1 of 2 source inference rows/
+  );
 });
