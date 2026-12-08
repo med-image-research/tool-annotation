@@ -16,6 +16,11 @@ export const MODEL_SOURCES = [
     runsFile: 'data/inference_runs_medgrounder.jsonl',
     resultsFile: 'data/model_inferences_staging_medgrounder.json',
   },
+  {
+    modelName: 'RadVLM',
+    runsFile: 'data/inference_runs_radvlm.jsonl',
+    resultsFile: 'data/model_inferences_staging_radvlm.json',
+  },
 ];
 
 export async function loadModelSource(source, referenceFindings) {

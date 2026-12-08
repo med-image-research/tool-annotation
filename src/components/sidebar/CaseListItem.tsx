@@ -95,7 +95,7 @@ export const CaseListItem = memo(function CaseListItem({
           title={
             modelFilter === 'off'
               ? 'Số BBox bác sĩ đã lưu'
-              : `Số BBox dự đoán theo model đang chọn (${modelFilter === 'both' ? 'Cả 2' : modelFilter})`
+              : `Số BBox dự đoán theo model đang chọn (${modelFilter === 'both' ? 'Tất cả' : modelFilter})`
           }
           className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-mono bg-[var(--bg-control)] text-[var(--text-secondary)] border border-[var(--border-main)]"
         >

@@ -123,20 +123,37 @@ test('modelName filter isolates a single model and replaceByModel prunes old mod
   );
 });
 
-test('configured sources keep CURE on old files and MedGrounder on updated files', () => {
-  assert.deepEqual(MODEL_SOURCES, [
-    {
-      modelName: 'CURE',
-      runsFile: 'data/inference_runs.jsonl',
-      resultsFile: 'data/model_inferences_staging_CURE_MedGrounder.json',
-    },
-    {
-      modelName: 'MedGrounder',
-      runsFile: 'data/inference_runs_medgrounder.jsonl',
-      resultsFile: 'data/model_inferences_staging_medgrounder.json',
-    },
-  ]);
-});
+for (const source of MODEL_SOURCES) {
+  test(`${source.modelName} source isolates its model and preserves boxes and confidence`, () => {
+    const runId = `${source.modelName}-run`;
+    const runsText = [
+      { run_id: runId, model_name: source.modelName },
+      { run_id: 'other-run', model_name: 'other-model' },
+    ].map(JSON.stringify).join('\n');
+    const resultsText = JSON.stringify([
+      {
+        imageId: 'VX-1', findingId: 'VX-1-F001', findingVi: 'Original finding',
+        modelName: source.modelName, runId, runBatchId: 'new-batch',
+        predictedBoxes: [{ x: 0.1, y: 0.2, width: 0.4, height: 0.4, confidence: 0.85 }],
+      },
+      { imageId: 'VX-1', findingId: 'VX-1-RF2', modelName: 'other-model', runId: 'other-run' },
+    ]);
+    const { runs, rows, batchModelPairs, stats } = prepareModelSource(
+      source, runsText, resultsText, references
+    );
+
+    assert.deepEqual(runs.map((run) => run.run_id), [runId]);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].model_name, source.modelName);
+    assert.equal(rows[0].run_id, runId);
+    assert.equal(rows[0].finding_id, 'VX-1-RF1');
+    assert.deepEqual(rows[0].predicted_boxes, [
+      { box: [0.1, 0.2, 0.5, 0.6], confidence: 0.85, label: undefined },
+    ]);
+    assert.deepEqual(batchModelPairs, [{ run_batch_id: 'new-batch', model_name: source.modelName }]);
+    assert.equal(stats.unmatchedSkipped, 0);
+  });
+}
 
 test('source preparation selects one model and checks inference run metadata', () => {
   const source = MODEL_SOURCES[0];

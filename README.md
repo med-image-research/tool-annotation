@@ -66,10 +66,11 @@ pnpm build
 
 Khi có `DATABASE_URL`, chạy `pnpm db:sync-inferences` để nạp CURE từ
 `data/inference_runs.jsonl` và `data/model_inferences_staging_CURE_MedGrounder.json`,
-còn MedGrounder từ `data/inference_runs_medgrounder.jsonl` và
-`data/model_inferences_staging_medgrounder.json`. Lệnh kiểm tra cả hai nguồn trước khi
-ghi và thay thế các inference cũ theo từng model, để không giữ lại kết quả
-MedGrounder từ batch cũ.
+MedGrounder từ `data/inference_runs_medgrounder.jsonl` và
+`data/model_inferences_staging_medgrounder.json`, và RadVLM từ
+`data/inference_runs_radvlm.jsonl` và `data/model_inferences_staging_radvlm.json`.
+Lệnh kiểm tra tất cả các nguồn trước khi ghi và thay thế các inference cũ theo từng model,
+để không giữ lại kết quả từ batch cũ.
 
 - `src/domain/`: logic thuần cho bounding box, consensus, thống kê và cập nhật optimistic; không phụ thuộc React hay database.
 - `src/shared/`: bộ đọc CSV và chuẩn hóa bbox dùng chung giữa ứng dụng TypeScript và script Node; JavaScript có JSDoc và bật kiểm tra kiểu.

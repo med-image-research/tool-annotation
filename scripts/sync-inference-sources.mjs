@@ -12,7 +12,7 @@ async function main() {
     FROM reference_findings
   `;
 
-  // Validate both sources before changing either model in the database.
+  // Validate all sources before changing any model in the database.
   const sources = [];
   for (const source of MODEL_SOURCES) {
     sources.push(await loadModelSource(source, referenceFindings));

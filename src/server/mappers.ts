@@ -164,7 +164,12 @@ export function mapInferenceRunMeta(
         : {}
   ) as Record<string, unknown>;
 
-  const gpu = typeof env.gpu === 'string' ? env.gpu : undefined;
+  const gpu =
+    typeof env.gpu === 'string'
+      ? env.gpu
+      : typeof cfg.gpu === 'string'
+        ? cfg.gpu
+        : undefined;
   const batchSize =
     typeof cfg.batch_size === 'number'
       ? cfg.batch_size
