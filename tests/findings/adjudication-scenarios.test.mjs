@@ -1,0 +1,224 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import React from 'react';
+import { QueryClient } from '@tanstack/react-query';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { createSourceLoader } from '../helpers/load-source.mjs';
+import { finding, reviewer, xrayCase } from '../fixtures/reviews.mjs';
+
+const load = createSourceLoader();
+const { createReviewSnapshot } = load('domain/findings/review-snapshots.ts');
+const { evaluateFindingConsensus, getFinalReview } = load(
+  'domain/findings/consensus.ts'
+);
+const { acceptReviewerOpinion, isAcceptedOpinion } = load(
+  'domain/findings/adjudication.ts'
+);
+const { AdjudicationPanel } = load('components/findings/AdjudicationPanel.tsx');
+const admin = {
+  ...reviewer,
+  id: 'admin',
+  role: 'adjudicator',
+  reviewerSlot: null,
+};
+const boxA = [0.1, 0.2, 0.4, 0.5];
+const boxB = [0.6, 0.3, 0.8, 0.7];
+const now = '2026-12-15T09:00:00.000Z';
+
+function opinion(id, decision = 'approved', overrides = {}) {
+  return createReviewSnapshot(
+    finding({ boxes: [boxA], ...overrides }),
+    {
+      ...reviewer,
+      id,
+      displayName: id,
+      reviewerSlot: null,
+    },
+    decision,
+    false,
+    now
+  );
+}
+
+const scenarios = [
+  {
+    name: 'two matching approved snapshots',
+    a: opinion('A'),
+    b: opinion('B'),
+    consensus: 'agreed',
+  },
+  {
+    name: 'same decision with different coordinates',
+    a: opinion('A'),
+    b: opinion('B', 'approved', { boxes: [boxB] }),
+    consensus: 'conflict',
+  },
+  {
+    name: 'same decision with different numbers of boxes',
+    a: opinion('A'),
+    b: opinion('B', 'approved', { boxes: [boxA, boxB] }),
+    consensus: 'conflict',
+  },
+  {
+    name: 'same decision with different finding text',
+    a: opinion('A'),
+    b: opinion('B', 'approved', { findingText: 'Different description' }),
+    consensus: 'conflict',
+  },
+  {
+    name: 'same decision with different abnormality tags',
+    a: opinion('A'),
+    b: opinion('B', 'approved', { abnormalityTag: 'NGHI NGỜ' }),
+    consensus: 'conflict',
+  },
+  {
+    name: 'one approves and one rejects',
+    a: opinion('A'),
+    b: opinion('B', 'rejected'),
+    consensus: 'conflict',
+  },
+  {
+    name: 'two matching rejected snapshots',
+    a: opinion('A', 'rejected', { boxes: [] }),
+    b: opinion('B', 'rejected', { boxes: [] }),
+    consensus: 'agreed',
+  },
+  {
+    name: 'one committed opinion and one draft',
+    a: opinion('A'),
+    b: opinion('B', 'draft'),
+    consensus: 'partial',
+  },
+];
+
+for (const scenario of scenarios) {
+  test(`${scenario.name}: admin can accept one completed source and preserve both reviewers`, () => {
+    const reviews = [scenario.a, scenario.b];
+    const original = finding({ reviews, ...evaluateFindingConsensus(reviews) });
+    assert.equal(original.consensusStatus, scenario.consensus);
+    for (const source of reviews.filter(
+      (review) => review.decision !== 'draft'
+    )) {
+      const accepted = acceptReviewerOpinion(
+        original,
+        source.userId,
+        admin,
+        now,
+        source.updatedAt
+      );
+      assert.equal(accepted.consensusStatus, 'resolved');
+      assert.equal(
+        getFinalReview(accepted.reviews).sourceReviewUserId,
+        source.userId
+      );
+      assert.deepEqual(accepted.boxes, source.boxesSnapshot);
+      assert.equal(accepted.findingText, source.findingTextSnapshot);
+      assert.equal(
+        accepted.reviews.filter((review) => review.isFinalResolution).length,
+        1
+      );
+      assert.deepEqual(
+        accepted.reviews.filter((review) => !review.isFinalResolution),
+        reviews
+      );
+    }
+  });
+}
+
+test('accepting B after A replaces the accepted source for this finding only', () => {
+  const reviews = [
+    opinion('A'),
+    opinion('B', 'approved', { boxes: [boxA, boxB] }),
+  ];
+  const original = finding({ reviews, ...evaluateFindingConsensus(reviews) });
+  const otherReviews = [{ ...opinion('other'), findingId: 'finding-2' }];
+  const otherFinding = finding({
+    id: 'finding-2',
+    reviews: otherReviews,
+    boxes: [boxB],
+    ...evaluateFindingConsensus(otherReviews),
+  });
+  const { syncFindingMutationResult } = load('hooks/queries/finding-cache.ts');
+  const { workstationKeys } = load('hooks/queries/query-keys.ts');
+  const { deriveCaseSummary } = load('domain/cases/case-summary.ts');
+  const client = new QueryClient();
+  const key = workstationKeys.caseDetail(original.imageId);
+  const caseData = xrayCase([original, otherFinding]);
+  client.setQueryData(key, caseData);
+  try {
+    const selectedA = acceptReviewerOpinion(original, 'A', admin, now);
+    syncFindingMutationResult(client, original.imageId, {
+      finding: selectedA,
+      caseSummary: deriveCaseSummary({
+        ...caseData,
+        findings: [selectedA, otherFinding],
+      }),
+    });
+    const selectedB = acceptReviewerOpinion(
+      client.getQueryData(key).findings[0],
+      'B',
+      admin,
+      '2026-12-15T09:00:01.000Z'
+    );
+    syncFindingMutationResult(client, original.imageId, {
+      finding: selectedB,
+      caseSummary: deriveCaseSummary({
+        ...caseData,
+        findings: [selectedB, otherFinding],
+      }),
+    });
+    const updatedCase = client.getQueryData(key);
+    assert.equal(
+      updatedCase.findings[0].reviews.filter(
+        (review) => review.isFinalResolution
+      ).length,
+      1
+    );
+    const final = getFinalReview(updatedCase.findings[0].reviews);
+    assert.equal(isAcceptedOpinion(reviews[0], final), false);
+    assert.equal(isAcceptedOpinion(reviews[1], final), true);
+    assert.deepEqual(updatedCase.findings[0].boxes, [boxA, boxB]);
+    assert.deepEqual(updatedCase.findings[1], otherFinding);
+    assert.equal(updatedCase.findings[1].consensusStatus, 'partial');
+  } finally {
+    client.clear();
+  }
+});
+
+test('identical reviewer annotations still show exactly one accepted card', () => {
+  const a = opinion('Reviewer A');
+  const b = opinion('Reviewer B');
+  const original = finding({
+    reviews: [a, b],
+    ...evaluateFindingConsensus([a, b]),
+  });
+  const first = acceptReviewerOpinion(original, a.userId, admin, now);
+  const second = acceptReviewerOpinion(
+    first,
+    b.userId,
+    admin,
+    '2026-12-15T09:00:01.000Z'
+  );
+  for (const [current, selected] of [
+    [first, a],
+    [second, b],
+  ]) {
+    const markup = renderToStaticMarkup(
+      React.createElement(AdjudicationPanel, {
+        width: 400,
+        findings: [current],
+        activeFindingId: current.id,
+        previewUserId: selected.userId,
+        saving: false,
+        error: null,
+        onSelectFinding() {},
+        onPreview() {},
+        onAccept() {},
+      })
+    );
+    assert.equal((markup.match(/Đã chấp nhận đánh giá này/g) ?? []).length, 1);
+    assert.equal((markup.match(/>Đã chấp nhận<\/button>/g) ?? []).length, 1);
+    assert.match(markup, /Đánh giá của Reviewer A/);
+    assert.match(markup, /Đánh giá của Reviewer B/);
+  }
+});
