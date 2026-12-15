@@ -1,5 +1,5 @@
 import 'server-only';
-import { asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, ne, sql, type SQL } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { cases, modelInferences, referenceFindings } from '@/db/schema';
 import type {
@@ -40,6 +40,22 @@ export type FindingGroundTruthUpdate = Pick<
   | 'doctorNote'
 >;
 
+/** Check the current row at write time, including a final decision saved after our read. */
+function preserveResolvedFinding(changes: FindingStateUpdate) {
+  return Object.fromEntries(
+    Object.entries(changes)
+      .filter(([, value]) => value !== undefined)
+      .map(([key, value]) => {
+        const column = referenceFindings[key as keyof FindingStateUpdate];
+        return [
+          key,
+          sql`CASE WHEN ${referenceFindings.consensusStatus} = 'resolved'
+        THEN ${column} ELSE ${sql.param(value, column)} END`,
+        ];
+      })
+  ) as Partial<Record<keyof FindingStateUpdate, SQL>>;
+}
+
 export async function getStoredFinding(
   id: string
 ): Promise<ReferenceFinding | null> {
@@ -69,10 +85,14 @@ export async function saveFindingState(
   review?: FindingReview
 ): Promise<ReferenceFinding> {
   const db = getDb();
+  const values =
+    review && !review.isFinalResolution
+      ? preserveResolvedFinding(changes)
+      : changes;
   const [rows] = await db.batch([
     db
       .update(referenceFindings)
-      .set({ ...changes, updatedAt })
+      .set({ ...values, updatedAt })
       .where(eq(referenceFindings.id, id))
       .returning(),
     ...(review ? [upsertFindingReviews([review], updatedAt)] : []),
@@ -107,13 +127,18 @@ export async function saveCaseReviewState(
       FROM jsonb_to_recordset(${payload}::jsonb) AS x(
         id text, verification_status text, consensus_status text, final_reviewer_id text
       )
-      WHERE rf.id = x.id
+      WHERE rf.id = x.id AND rf.consensus_status <> 'resolved'
     `),
     ...groundTruthUpdates.map(({ id, ...finding }) =>
       db
         .update(referenceFindings)
         .set({ ...finding, boxCount: finding.boxes.length })
-        .where(eq(referenceFindings.id, id))
+        .where(
+          and(
+            eq(referenceFindings.id, id),
+            ne(referenceFindings.consensusStatus, 'resolved')
+          )
+        )
     ),
   ]);
 }

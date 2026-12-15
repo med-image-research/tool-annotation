@@ -10,12 +10,11 @@ import {
   type WorkstationMode,
 } from './WorkstationModeTabs';
 import { AdjudicationPanel } from '@/components/findings/AdjudicationPanel';
-import { reviewerOpinions } from '@/domain/findings/adjudication';
 import {
-  getFinalReview,
-  isAdjudicatorUser,
-  projectFindingForViewer,
-} from '@/domain/findings/consensus';
+  previewReviewerAnnotations,
+  selectReviewerOpinion,
+} from '@/domain/findings/adjudication-preview';
+import { isAdjudicatorUser } from '@/domain/findings/consensus';
 import { useCaseNavigation } from '@/hooks/workstation/useCaseNavigation';
 import {
   useCaseDetailQuery,
@@ -137,35 +136,19 @@ export function Workstation({
   const activeFinding =
     currentCase?.findings.find((f) => f.id === activeFindingId) ??
     currentCase?.findings[0];
-  const opinions = activeFinding ? reviewerOpinions(activeFinding) : [];
   const previewReview =
     mode === 'adjudicate'
-      ? (opinions.find(
-          (r) =>
-            previewSelection?.findingId === activeFinding?.id &&
-            r.userId === previewSelection?.userId
-        ) ??
-        opinions.find(
-          (r) =>
-            r.userId ===
-            getFinalReview(activeFinding?.reviews ?? [])?.sourceReviewUserId
-        ) ??
-        opinions.find((r) => r.decision !== 'draft') ??
-        opinions[0])
+      ? selectReviewerOpinion(activeFinding, previewSelection)
       : undefined;
+  const findings = currentCase?.findings ?? [];
   const canvasFindings =
-    currentCase?.findings.map((finding) =>
-      mode === 'adjudicate'
-        ? projectFindingForViewer(finding, {
-            id:
-              finding.id === activeFinding?.id
-                ? (previewReview?.userId ?? '')
-                : '',
-            role: 'reviewer',
-            reviewerSlot: null,
-          })
-        : finding
-    ) ?? [];
+    mode === 'adjudicate'
+      ? previewReviewerAnnotations(
+          findings,
+          activeFinding?.id,
+          previewReview?.userId
+        )
+      : findings;
 
   const caseSummaries = useMemo(
     () => casesQuery.data?.cases ?? initialPage.cases,

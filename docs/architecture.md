@@ -90,6 +90,7 @@ src/server/
 │       └── dataset-stats.repository.ts
 ├── findings/
 │   ├── findings.service.ts
+│   ├── adjudication.service.ts
 │   └── persistence/
 │       ├── findings.repository.ts
 │       └── reviews.repository.ts
@@ -122,7 +123,7 @@ API danh sách ca, chi tiết ca và export yêu cầu session trước khi đ�
 
 Danh sách reviewer dùng `reviewer-cases.repository.ts`: gom review theo user trong PostgreSQL, lọc và phân trang tại database, trả một trang cùng thống kê cá nhân trong cùng câu truy vấn. Chi tiết ca và response sau ghi dùng cùng phạm vi cá nhân; dữ liệu đồng thuận vẫn lưu riêng để đối soát. Các mutation dùng chung scope và lifecycle ghi: phản hồi hoặc lỗi của lần lưu trước giữ nguyên chỉnh sửa optimistic mới đang chờ, sau hàng đợi tải lại ca hiện tại và danh sách để đối chiếu dữ liệu server. Danh sách còn tải lại khi focus cửa sổ và mỗi 30 giây.
 
-`ReviewProgress` trên header căn giữa tổng finding, finding bất thường (gồm nghi ngờ), BBox bác sĩ và BBox AI. Tổng finding có cỡ chữ ngang các số thống kê khác. BBox bác sĩ thuộc người đang đăng nhập; BBox AI đếm phần tử `predicted_boxes` của các model theo bộ lọc, dùng chung điều kiện model với thống kê database. Thanh tiến độ đặt dưới nhóm số liệu. Sidebar trái chỉ có ô tìm kiếm và bốn badge Tất cả / Chưa làm / Đang làm / Hoàn tất; số ca và phân trang nằm ở chân danh sách.
+`ReviewProgress` trên header căn giữa tổng finding, finding bất thường (gồm nghi ngờ), BBox bác sĩ và BBox AI. Tổng finding có cỡ chữ ngang các số thống kê khác. BBox bác sĩ thuộc reviewer đang đăng nhập; với adjudicator đây là số khung canonical; BBox AI đếm phần tử `predicted_boxes` của các model theo bộ lọc, dùng chung điều kiện model với thống kê database. Thanh tiến độ đặt dưới nhóm số liệu. Sidebar trái của reviewer và tab Xem dữ liệu có ô tìm kiếm và bốn badge Tất cả / Chưa làm / Đang làm / Hoàn tất; số ca và phân trang nằm ở chân danh sách.
 
 Thống kê tổng dùng `'use cache'` của Next.js: revalidate sau 10 giây, expire sau 60 giây; API ghi thành công làm hết hạn tag thống kê. Chi tiết ca và review riêng của bác sĩ không nằm trong shared server cache. Client dùng chung query options cho đọc/prefetch, prefetch ở mức ưu tiên thấp và tái sử dụng cache trong phiên.
 
@@ -131,3 +132,7 @@ PostgreSQL là nơi lưu dùng chung khi triển khai. JSON local phù hợp m�
 `src/shared/cleaned-dataset.mjs` và `abnormality.mjs` là nguồn parser/chuẩn hóa nhãn dùng chung cho local storage và CLI. Script seed chỉ chèn bản ghi còn thiếu; không drop bảng hoặc ghi đè nhãn, bbox, nhận xét và thống kê đã lưu. Schema cũ cần migration riêng trước khi nạp.
 
 Adjudicator dùng lại `XrayCanvas`, `FindingsPanel`, `FindingCard` và các control qua chế độ `readOnly`; thao tác xem, vẽ và duyệt không có canvas riêng. `AdjudicationPanel` điều phối chọn reviewer và chấp nhận. Endpoint `/api/findings/[id]/adjudicate` chỉ nhận danh tính reviewer và thời điểm cập nhật của bản đang xem; service nạp snapshot đã lưu, kiểm tra phiên bản/quyền và lưu kết quả chốt cùng nguồn reviewer. Snapshot gốc của reviewer được giữ nguyên. Các service ghi annotation/xác nhận ca từ chối role adjudicator.
+
+Preview adjudicator được chọn qua `domain/findings/adjudication-preview.ts`; component không tự cài lại thứ tự ưu tiên reviewer. `syncFindingMutationResult` đối chiếu detail/list cache cho cả lưu reviewer và chấp nhận của adjudicator. Ở PostgreSQL, lệnh lưu reviewer giữ nguyên các trường canonical khi bản ghi hiện tại đã `resolved`; xác nhận cả ca cũng không ghi đè trạng thái hoặc bbox đã chốt. Snapshot riêng của reviewer vẫn được lưu.
+
+Xem [bản đồ tra cứu code](code-navigation.md) để tìm điểm bắt đầu, các contract trạng thái và component dùng chung.

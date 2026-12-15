@@ -120,3 +120,78 @@ test('failed persistence batch rejects the entire application write', async () =
     (error) => error === failure
   );
 });
+
+test('a reviewer save checks the persisted final state before changing canonical annotations', async () => {
+  const { repository, review, batches } = repositoryFixture();
+  await repository.saveFindingState(
+    'finding-1',
+    {
+      boxes: [box],
+      consensusStatus: 'partial',
+      finalReviewerId: null,
+    },
+    now,
+    review
+  );
+  const [update, insert] = batches[0];
+  for (const field of ['boxes', 'consensus_status', 'final_reviewer_id']) {
+    assert.match(
+      update.sql,
+      new RegExp(
+        `"${field}" = CASE WHEN "reference_findings"\\."consensus_status" = 'resolved'\\s+THEN "reference_findings"\\."${field}" ELSE`
+      )
+    );
+  }
+  assert.ok(
+    update.params.includes(JSON.stringify([box])),
+    'JSONB values use the column encoder'
+  );
+  assert.match(
+    insert.sql,
+    /insert into "finding_reviews"/,
+    'the private review still saves'
+  );
+});
+
+test('an adjudication can intentionally replace an existing final decision', async () => {
+  const { repository, review, batches } = repositoryFixture();
+  await repository.saveFindingState(
+    'finding-1',
+    { boxes: [box], consensusStatus: 'resolved' },
+    now,
+    { ...review, isFinalResolution: true }
+  );
+  assert.doesNotMatch(batches[0][0].sql, /CASE WHEN/);
+});
+
+test('bulk reviewer confirmation cannot replace a final status or final boxes', async () => {
+  const { repository, review, batches } = repositoryFixture();
+  await repository.saveCaseReviewState(
+    [review],
+    [
+      {
+        id: review.findingId,
+        verificationStatus: 'verified',
+        consensusStatus: 'agreed',
+        finalReviewerId: null,
+      },
+    ],
+    [
+      {
+        id: review.findingId,
+        boxes: [box],
+        findingText: 'Stale text',
+        abnormalityTag: 'BẤT THƯỜNG',
+        abnormalityStatus: 'abnormal',
+        doctorNote: '',
+      },
+    ],
+    now
+  );
+  assert.match(batches[0][1].sql, /rf\.consensus_status <> 'resolved'/);
+  assert.match(
+    batches[0][2].sql,
+    /"reference_findings"\."consensus_status" <>/
+  );
+  assert.ok(batches[0][2].params.includes('resolved'));
+});

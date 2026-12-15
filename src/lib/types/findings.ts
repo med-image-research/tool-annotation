@@ -1,4 +1,5 @@
 import type { BoundingBox } from './geometry';
+import type { UserRole } from './auth';
 
 export type VerificationStatus = 'pending' | 'verified';
 
@@ -23,7 +24,7 @@ export interface FindingReview {
   note: string;
   isFinalResolution: boolean;
   sourceReviewUserId?: string | null;
-  userRole?: 'reviewer' | 'adjudicator' | 'admin';
+  userRole?: UserRole;
   updatedAt: string;
 }
 

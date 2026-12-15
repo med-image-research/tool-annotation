@@ -6,7 +6,10 @@ import {
 import type { CaseSummary, XrayCase } from '@/lib/types/cases';
 import type { AuthUser } from '@/lib/types/auth';
 import { deriveViewerCaseSummary } from '@/domain/cases/viewer-summary';
-import type { CasesPagePayload } from '@/lib/types/api';
+import type {
+  FindingMutationResponse,
+  CasesPagePayload,
+} from '@/lib/types/api';
 import { workstationKeys } from './query-keys';
 
 export interface CaseMutationContext {
@@ -101,4 +104,27 @@ export function setOptimisticCase(
     ...summary,
   });
   syncPagesCacheWithSummary(queryClient, summary);
+}
+
+/** Both reviewer edits and adjudication reconcile the same detail/list cache contracts. */
+export function syncFindingMutationResult(
+  queryClient: QueryClient,
+  imageId: string,
+  data: FindingMutationResponse
+) {
+  queryClient.setQueryData<XrayCase>(
+    workstationKeys.caseDetail(imageId),
+    (previous) =>
+      previous
+        ? {
+            ...previous,
+            ...(data.caseSummary ?? {}),
+            findings: previous.findings.map((finding) =>
+              finding.id === data.finding.id ? data.finding : finding
+            ),
+          }
+        : previous
+  );
+  if (data.caseSummary)
+    syncPagesCacheWithSummary(queryClient, data.caseSummary);
 }

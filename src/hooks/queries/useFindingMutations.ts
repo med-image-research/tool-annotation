@@ -26,6 +26,7 @@ import {
   setOptimisticCase,
   snapshotCaseCaches,
   syncPagesCacheWithSummary,
+  syncFindingMutationResult,
   type CaseMutationContext,
 } from '@/hooks/queries/finding-cache';
 import { workstationKeys } from '@/hooks/queries/query-keys';
@@ -100,24 +101,9 @@ export function useUpdateFindingMutation(currentUser: AuthUser) {
 
       return context;
     },
-    onSuccess: (data, { imageId, findingId }) => {
+    onSuccess: (data, { imageId }) => {
       if (hasQueuedCaseWrites(queryClient, imageId)) return;
-      queryClient.setQueryData<XrayCase>(
-        workstationKeys.caseDetail(imageId),
-        (prev) => {
-          if (!prev) return prev;
-          return {
-            ...prev,
-            ...(data.caseSummary ?? {}),
-            findings: prev.findings.map((f) =>
-              f.id === findingId ? data.finding : f
-            ),
-          };
-        }
-      );
-      if (data.caseSummary) {
-        syncPagesCacheWithSummary(queryClient, data.caseSummary);
-      }
+      syncFindingMutationResult(queryClient, imageId, data);
     },
   });
 }
@@ -246,23 +232,9 @@ export function useAdjudicateFindingMutation() {
       reviewUpdatedAt: string;
     }) => adjudicateFindingApi(findingId, reviewerId, reviewUpdatedAt),
     onMutate: ({ imageId }) => snapshotCaseCaches(queryClient, imageId),
-    onSuccess: (data, { imageId, findingId }) => {
+    onSuccess: (data, { imageId }) => {
       if (hasQueuedCaseWrites(queryClient, imageId)) return;
-      queryClient.setQueryData<XrayCase>(
-        workstationKeys.caseDetail(imageId),
-        (previous) =>
-          previous
-            ? {
-                ...previous,
-                ...(data.caseSummary ?? {}),
-                findings: previous.findings.map((f) =>
-                  f.id === findingId ? data.finding : f
-                ),
-              }
-            : previous
-      );
-      if (data.caseSummary)
-        syncPagesCacheWithSummary(queryClient, data.caseSummary);
+      syncFindingMutationResult(queryClient, imageId, data);
     },
   });
 }
