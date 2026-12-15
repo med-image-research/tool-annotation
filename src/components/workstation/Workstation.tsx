@@ -23,7 +23,6 @@ import {
 } from '@/hooks/queries/useCasesQueries';
 import {
   useAdjudicateFindingMutation,
-  useDeleteFindingMutation,
   useUpdateFindingMutation,
   useVerifyCaseMutation,
 } from '@/hooks/queries/useFindingMutations';
@@ -226,12 +225,10 @@ export function Workstation({
 
   const adjudicateMutation = useAdjudicateFindingMutation();
   const updateFindingMutation = useUpdateFindingMutation(initialUser);
-  const deleteFindingMutation = useDeleteFindingMutation(initialUser);
   const verifyCaseMutation = useVerifyCaseMutation(initialUser);
   const saveError =
     adjudicateMutation.isError ||
     updateFindingMutation.isError ||
-    deleteFindingMutation.isError ||
     verifyCaseMutation.isError;
 
   const {
@@ -283,26 +280,6 @@ export function Workstation({
       return next;
     });
   }, []);
-
-  const handleDeleteFinding = useCallback(
-    (findingId: string) => {
-      if (!currentCase) return;
-      if (selectedBox?.findingId === findingId) {
-        setSelectedBox(null);
-      }
-      if (activeFindingId === findingId) {
-        const nextFinding = currentCase.findings.find(
-          (f) => f.id !== findingId
-        );
-        setActiveFindingId(nextFinding?.id ?? null);
-      }
-      deleteFindingMutation.mutate({
-        imageId: currentCase.imageId,
-        findingId,
-      });
-    },
-    [activeFindingId, currentCase, deleteFindingMutation, selectedBox]
-  );
 
   const handleApplyInference = useCallback(
     (findingId: string, inf: ModelInference) => {
@@ -584,11 +561,6 @@ export function Workstation({
                     activeFindingId={activeFindingId}
                     selectedBox={selectedBox}
                     modelFilter={modelFilter}
-                    deletingFindingId={
-                      deleteFindingMutation.isPending
-                        ? (deleteFindingMutation.variables?.findingId ?? null)
-                        : null
-                    }
                     onSelectFinding={handleSelectFinding}
                     onSelectBox={(ref) => {
                       setSelectedBox(ref);
@@ -612,7 +584,6 @@ export function Workstation({
                         patch: { findingText, abnormalityTag },
                       })
                     }
-                    onDeleteFinding={handleDeleteFinding}
                     onReviewFinding={handleReviewFinding}
                     onUpdateNote={(findingId, doctorNote) =>
                       updateFindingMutation.mutate({

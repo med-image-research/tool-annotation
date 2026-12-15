@@ -29,6 +29,7 @@ import type {
   VerificationStatus,
 } from '@/lib/types/findings';
 import {
+  isAdjudicatorUser,
   mergeFindingReview,
   projectFindingForViewer,
 } from '@/domain/findings/consensus';
@@ -54,7 +55,7 @@ function mergeLocalReview(
   const merged = mergeFindingReview(stored.reviews ?? [], review);
   return {
     ...(merged.consensusStatus === 'agreed' ||
-    merged.consensusStatus === 'resolved'
+    (merged.consensusStatus === 'resolved' && isAdjudicatorUser(user))
       ? projection
       : stored),
     ...merged,
@@ -310,32 +311,6 @@ export async function verifyLocalCaseFindings(
     );
 
     return { findings: updatedList, caseSummary };
-  });
-}
-
-export async function deleteLocalFinding(
-  id: string,
-  viewer?: AuthUser | null
-): Promise<{ imageId: string; caseSummary: CaseSummary | null } | null> {
-  return mutateLocalStore((store) => {
-    const { cases: localCases, findings: localFindings } = store;
-    const target = localFindings.find((f) => f.id === id);
-    if (!target) return null;
-
-    const remainingFindings = localFindings.filter((f) => f.id !== id);
-    const caseFindings = remainingFindings.filter(
-      (f) => f.imageId === target.imageId
-    );
-
-    const caseSummary = updateCaseSummary(
-      localCases,
-      target.imageId,
-      caseFindings,
-      viewer
-    );
-
-    store.findings = remainingFindings;
-    return { imageId: target.imageId, caseSummary };
   });
 }
 

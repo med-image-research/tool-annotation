@@ -6,7 +6,6 @@ import {
   Check,
   Pencil,
   ShieldCheck,
-  Trash2,
   XCircle,
 } from 'lucide-react';
 import { isAbnormalFocus } from '@/domain/findings/abnormality';
@@ -35,13 +34,11 @@ interface FindingCardProps {
   selectedBox: SelectedBoxRef | null;
   inferences?: ModelInference[];
   modelFilter?: string;
-  isDeleting?: boolean;
   onSelect: () => void;
   onSelectBox: (ref: SelectedBoxRef) => void;
   onStartDraw: () => void;
   onDeleteBox: (boxIndex: number) => void;
   onEditFindingText: (findingText: string, abnormalityTag: string) => void;
-  onDeleteFinding: () => void;
   onReview: (
     decision: 'approved' | 'rejected' | 'draft',
     isFinalResolution?: boolean
@@ -60,13 +57,11 @@ export const FindingCard = memo(function FindingCard({
   selectedBox,
   inferences = [],
   modelFilter = 'both',
-  isDeleting = false,
   onSelect,
   onSelectBox,
   onStartDraw,
   onDeleteBox,
   onEditFindingText,
-  onDeleteFinding,
   onReview,
   onToggleNote,
   onUpdateNote,
@@ -81,7 +76,6 @@ export const FindingCard = memo(function FindingCard({
     return () => window.cancelAnimationFrame(frame);
   }, [isActive]);
   const [editing, setEditing] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const abnormal = isAbnormalFocus(finding.abnormalityStatus);
   const isVerified = finding.verificationStatus === 'verified';
   const isConflict = finding.consensusStatus === 'conflict';
@@ -184,7 +178,6 @@ export const FindingCard = memo(function FindingCard({
               >
                 <IconButton
                   onClick={() => {
-                    setConfirmDelete(false);
                     setEditing(true);
                   }}
                   title="Chỉnh sửa nội dung Finding & nhãn"
@@ -192,35 +185,14 @@ export const FindingCard = memo(function FindingCard({
                   <Pencil className="w-3.5 h-3.5" />
                 </IconButton>
 
-                {confirmDelete ? (
-                  <div className="inline-flex items-center gap-1 pl-1.5 pr-1 py-0.5 rounded-md bg-rose-500/12 border border-rose-500/35 text-[10.5px]">
-                    <button
-                      type="button"
-                      disabled={isDeleting}
-                      onClick={() => {
-                        onDeleteFinding();
-                        setConfirmDelete(false);
-                      }}
-                      className="px-1.5 py-0.5 rounded bg-rose-600 text-white font-semibold hover:bg-rose-500 disabled:opacity-50"
-                    >
-                      {isDeleting ? 'Đang xóa...' : 'Xóa'}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isDeleting}
-                      onClick={() => setConfirmDelete(false)}
-                      className="px-1 py-0.5 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                    >
-                      Hủy
-                    </button>
-                  </div>
-                ) : (
+                {finding.abnormalityStatus !== 'normal' && (
                   <IconButton
                     tone="danger"
-                    onClick={() => setConfirmDelete(true)}
-                    title="Xóa Finding này"
+                    onClick={() => onReview('rejected')}
+                    disabled={rejectedByViewer}
+                    title="Không đồng ý finding này"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <XCircle className="w-3.5 h-3.5" />
                   </IconButton>
                 )}
               </div>

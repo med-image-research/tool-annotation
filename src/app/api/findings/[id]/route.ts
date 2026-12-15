@@ -3,10 +3,7 @@ import { invalidateDatasetStats } from '@/server/cases/dataset-stats.cache';
 import type { NextRequest } from 'next/server';
 import { parseFindingPatch } from '@/domain/findings/finding-patch';
 import { getSessionUser } from '@/server/auth/auth.service';
-import {
-  deleteFinding,
-  updateFinding,
-} from '@/server/findings/findings.service';
+import { updateFinding } from '@/server/findings/findings.service';
 
 export async function PATCH(
   req: NextRequest,
@@ -45,6 +42,7 @@ export async function PATCH(
   }
 }
 
+// Legacy clients may still send DELETE: record a private rejection, never delete shared data.
 export async function DELETE(
   _req: NextRequest,
   ctx: RouteContext<'/api/findings/[id]'>
@@ -53,23 +51,27 @@ export async function DELETE(
     const user = await getSessionUser();
     if (!user) {
       return Response.json(
-        { error: 'Vui lòng đăng nhập để xóa finding' },
+        { error: 'Vui lòng đăng nhập để đánh giá finding' },
         { status: 401 }
       );
     }
     const { id } = await ctx.params;
-    const result = await deleteFinding(id, user);
+    const result = await updateFinding(
+      id,
+      { reviewDecision: 'rejected' },
+      user
+    );
     if (!result) {
       return Response.json({ error: 'Finding not found' }, { status: 404 });
     }
     invalidateDatasetStats();
-    return Response.json(result);
+    return Response.json({ ...result, imageId: result.finding.imageId });
   } catch (err) {
     if (err instanceof ReviewPermissionError)
       return Response.json({ error: err.message }, { status: 403 });
-    console.error('Failed to delete finding:', err);
+    console.error('Failed to reject finding:', err);
     return Response.json(
-      { error: 'Failed to delete finding' },
+      { error: 'Failed to reject finding' },
       { status: 500 }
     );
   }

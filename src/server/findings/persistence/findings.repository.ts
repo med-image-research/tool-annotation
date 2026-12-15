@@ -1,7 +1,7 @@
 import 'server-only';
 import { and, asc, eq, ne, sql, type SQL } from 'drizzle-orm';
 import { getDb } from '@/db';
-import { cases, modelInferences, referenceFindings } from '@/db/schema';
+import { cases, referenceFindings } from '@/db/schema';
 import type {
   FindingReview,
   ReferenceFinding,
@@ -152,21 +152,6 @@ export async function setStoredCaseVerification(
     .update(referenceFindings)
     .set({ verificationStatus, updatedAt })
     .where(eq(referenceFindings.imageId, imageId));
-}
-
-export async function deleteStoredFinding(id: string): Promise<string | null> {
-  const db = getDb();
-  const [target] = await db
-    .select({ imageId: referenceFindings.imageId })
-    .from(referenceFindings)
-    .where(eq(referenceFindings.id, id))
-    .limit(1);
-  if (!target) return null;
-  await db.batch([
-    db.delete(modelInferences).where(eq(modelInferences.findingId, id)),
-    db.delete(referenceFindings).where(eq(referenceFindings.id, id)),
-  ]);
-  return target.imageId;
 }
 
 export async function listStoredFindingsForExport(): Promise<

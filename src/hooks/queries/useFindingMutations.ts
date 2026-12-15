@@ -1,10 +1,6 @@
 'use client';
 
-import {
-  adjudicateFindingApi,
-  deleteFindingApi,
-  updateFindingApi,
-} from '@/client/findings.api';
+import { adjudicateFindingApi, updateFindingApi } from '@/client/findings.api';
 import { verifyCaseApi } from '@/client/cases.api';
 import {
   useMutation,
@@ -151,62 +147,6 @@ export function useVerifyCaseMutation(currentUser: AuthUser) {
             ...prev,
             ...(data.caseSummary ?? {}),
             findings: data.findings,
-          };
-        }
-      );
-      if (data.caseSummary) {
-        syncPagesCacheWithSummary(queryClient, data.caseSummary);
-      }
-    },
-  });
-}
-
-export function useDeleteFindingMutation(currentUser: AuthUser) {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    ...caseWriteOptions(queryClient),
-    mutationFn: async ({
-      findingId,
-    }: {
-      findingId: string;
-      imageId: string;
-    }) => {
-      return deleteFindingApi(findingId);
-    },
-    onMutate: async ({ findingId, imageId }) => {
-      const context = await snapshotCaseCaches(queryClient, imageId);
-      const { previousCase } = context;
-
-      const deletedFinding = previousCase?.findings.find(
-        (f) => f.id === findingId
-      );
-      if (previousCase && deletedFinding) {
-        const nextCase: XrayCase = {
-          ...previousCase,
-          findings: previousCase.findings.filter((f) => f.id !== findingId),
-          inferences: (previousCase.inferences ?? []).filter(
-            (inf) => inf.findingId !== findingId
-          ),
-        };
-        setOptimisticCase(queryClient, nextCase, currentUser);
-      }
-
-      return context;
-    },
-    onSuccess: (data, { findingId, imageId }) => {
-      if (hasQueuedCaseWrites(queryClient, imageId)) return;
-      queryClient.setQueryData<XrayCase>(
-        workstationKeys.caseDetail(imageId),
-        (prev) => {
-          if (!prev) return prev;
-          return {
-            ...prev,
-            ...(data.caseSummary ?? {}),
-            findings: prev.findings.filter((f) => f.id !== findingId),
-            inferences: (prev.inferences ?? []).filter(
-              (inf) => inf.findingId !== findingId
-            ),
           };
         }
       );

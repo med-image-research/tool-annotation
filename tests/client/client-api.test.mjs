@@ -47,19 +47,20 @@ test('finding API encodes identifiers and retains multiline notes and box scores
       requests.push({ url, init });
       return Response.json({ finding: { id: 'value' } });
     };
-    const { updateFindingApi, deleteFindingApi } = load(
-      'client/findings.api.ts'
-    );
+    const { updateFindingApi } = load('client/findings.api.ts');
     const patch = {
       doctorNote: 'First line\nSecond line',
       boxes: [[0.1, 0.1, 0.5, 0.5]],
       boxScores: [0.82],
     };
     await updateFindingApi('case /1', patch);
-    await deleteFindingApi('case /1');
+    await updateFindingApi('case /1', { reviewDecision: 'rejected' });
     assert.equal(requests[0].url, '/api/findings/case%20%2F1');
     assert.deepEqual(JSON.parse(requests[0].init.body), patch);
-    assert.equal(requests[1].init.method, 'DELETE');
+    assert.equal(requests[1].init.method, 'PATCH');
+    assert.deepEqual(JSON.parse(requests[1].init.body), {
+      reviewDecision: 'rejected',
+    });
   } finally {
     globalThis.fetch = originalFetch;
   }

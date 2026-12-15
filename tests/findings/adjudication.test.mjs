@@ -106,7 +106,7 @@ test('opinions include any number of independent reviewers and exclude final dec
   );
 });
 
-test('adjudicator cannot edit, delete or bulk-confirm through reviewer services', async () => {
+test('adjudicator cannot edit, reject or bulk-confirm through reviewer services', async () => {
   let calls = 0;
   const guarded = createSourceLoader({
     '@/server/persistence/storage': {
@@ -116,16 +116,17 @@ test('adjudicator cannot edit, delete or bulk-confirm through reviewer services'
       },
     },
   });
-  const { updateFinding, deleteFinding } = guarded(
-    'server/findings/findings.service.ts'
-  );
+  const { updateFinding } = guarded('server/findings/findings.service.ts');
   const { verifyCaseFindings } = guarded(
     'server/cases/case-verification.service.ts'
   );
   await assert.rejects(updateFinding(base.id, { boxes: [] }, admin), {
     status: 403,
   });
-  await assert.rejects(deleteFinding(base.id, admin), { status: 403 });
+  await assert.rejects(
+    updateFinding(base.id, { reviewDecision: 'rejected' }, admin),
+    { status: 403 }
+  );
   await assert.rejects(verifyCaseFindings(base.imageId, 'verified', admin), {
     status: 403,
   });

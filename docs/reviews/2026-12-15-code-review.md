@@ -1,5 +1,7 @@
 # Rà soát code — 15/12/2026
 
+> Ghi nhận ở thời điểm rà soát ban đầu. Cập nhật sau đó: luồng ứng dụng đã bỏ xóa finding dùng chung; DELETE cũ chỉ lưu Không đồng ý trong review cá nhân. Trạng thái kiến trúc hiện tại xem `docs/architecture.md` và `docs/code-navigation.md`.
+
 ## Đã sửa
 
 - Tách snapshot review thành logic domain dùng chung. Dùng cùng chuyển trạng thái cho UI optimistic, JSON local và cập nhật reviewer trong PostgreSQL; bỏ tên `Optimistic` khỏi logic nghiệp vụ dùng ở server.

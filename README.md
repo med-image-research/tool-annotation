@@ -27,7 +27,7 @@ Mở **[localhost:3000](http://localhost:3000)**. Dữ liệu gốc nằm trong 
 1. Nhập **tên hoặc biệt danh**. Nếu tên đã tồn tại, chọn **Tiếp tục** để mở lại đánh giá hoặc **Dùng tên khác** nếu trùng người.
 2. Chọn finding, tick model trên thanh ảnh để xem khung gợi ý.
 3. Bấm **Dùng khung** hoặc **Vẽ khung**, rồi chỉnh trực tiếp trên ảnh.
-4. Thay đổi tự lưu nháp. Vẽ đủ các vùng tổn thương rồi bấm **Hoàn tất ca & Sang ca tiếp** hoặc **Ctrl+Enter** để xác nhận một lần cho cả ca. Vẽ một hay nhiều khung đều chưa tự xác nhận; sửa khung, nội dung hoặc nhãn sau khi đã xác nhận sẽ mở lại bản nháp. Nếu mô tả/nhãn sai, sửa trực tiếp tại finding.
+4. Thay đổi tự lưu nháp. Vẽ đủ các vùng tổn thương rồi bấm **Hoàn tất ca & Sang ca tiếp** hoặc **Ctrl+Enter** để xác nhận một lần cho cả ca. Vẽ một hay nhiều khung đều chưa tự xác nhận; sửa khung, nội dung hoặc nhãn sau khi đã xác nhận sẽ mở lại bản nháp. Nếu mô tả/nhãn sai, sửa trực tiếp tại finding hoặc chọn **Không đồng ý**. Quyết định này chỉ thuộc review cá nhân, giữ nguyên finding gốc và đánh giá của người khác.
 
 Sidebar hiển thị tiến độ riêng của tên đang đăng nhập: **Chưa làm / Đang làm / Hoàn tất**, số finding đã đánh giá và số khung bác sĩ đã lưu. Quyết định **Không đồng ý** cũng tính là đã đánh giá. Số khung AI không được dùng để tính tiến độ. Danh sách cập nhật sau khi lưu, khi quay lại cửa sổ và mỗi 30 giây; có nút cập nhật thủ công.
 
@@ -75,3 +75,7 @@ GitHub Actions chạy lint, typecheck, test và build trên PR/push `main`. Sau 
 - Cấu hình `DATABASE_URL`, `AUTH_SECRET`, `IMAGE_CDN_BASE_URL` trên Vercel; tắt Git auto-deploy nếu dùng workflow để tránh deploy hai lần.
 
 Thiếu cấu hình triển khai thì CI vẫn chạy, CD chưa bật. Xem [cấu trúc code](docs/architecture.md).
+
+## Truy xuất code bằng MCP
+
+Repo có cấu hình Serena TypeScript và hướng dẫn sử dụng tự động trong `AGENTS.md`. Xem [thiết lập và cách kiểm tra Serena](docs/serena.md), [bản đồ code](docs/code-navigation.md). Cấu hình MCP và hook trên máy cá nhân nằm ngoài Git; mở phiên Codex mới sau khi cài để nạp công cụ.

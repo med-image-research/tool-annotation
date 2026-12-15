@@ -18,6 +18,7 @@
 ## Quy tắc cần kiểm chứng khi thay đổi
 
 - Reviewer nhìn thấy snapshot riêng của mình. Dữ liệu canonical là kết quả đồng thuận/chốt, không phải bản nháp của bác sĩ đang đăng nhập. Xem `src/domain/findings/consensus.ts`.
+- “Không đồng ý” chỉ lưu quyết định rejected của reviewer. Không xóa finding, inference AI hay review người khác. API DELETE cũ được giữ để chuyển thành cùng quyết định này; không còn hàm xóa finding dùng chung trong luồng ứng dụng.
 - Vẽ bbox lưu nháp. `approved` hoặc `rejected` mới là quyết định đã đánh giá. `resolved` là trạng thái chốt bởi adjudicator; khác với `approved` của một reviewer.
 - Adjudicator chỉ đọc annotation và chấp nhận snapshot đã lưu. Ẩn nút không thay thế kiểm tra quyền ở service/API.
 - Preview chỉ hiện annotation của reviewer đang chọn trên finding đang chọn. Quy tắc chọn bản preview nằm trong domain, không lặp lại trong component.
@@ -41,6 +42,8 @@ rg -n 'saveFindingState|saveCaseReviewState' src tests
 ```
 
 Bắt đầu từ luồng liên quan, lần theo import và tìm nơi sử dụng trước khi đổi contract. Đọc test cùng chức năng ở `tests/findings`, `tests/cases`, `tests/auth`, `tests/client`; test ranh giới và vòng lặp import ở `tests/architecture/boundaries.test.mjs`.
+
+Với TS/TSX, ưu tiên Serena để tra symbol và references trước khi đổi contract; quy tắc chọn công cụ, kiểm tra kết nối và fallback nằm ở [serena.md](serena.md).
 
 Chọn kiểm tra phù hợp với thay đổi. Với phân quyền, review hoặc cache, cần kiểm tra cả request sai quyền, trạng thái sau ghi và các thao tác xen kẽ. `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` là các lệnh chuẩn của repo.
 

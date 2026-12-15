@@ -33,7 +33,6 @@ test('local persistence serializes edits and recovers after failed operations', 
       getLocalStats,
       listLocalCases,
       verifyLocalCaseFindings,
-      deleteLocalFinding,
     } = loadSource('server/persistence/local/local-store.ts');
     const { readLocalStore, mutateLocalStore } = loadSource(
       'server/persistence/local/local-store.persistence.ts'
@@ -254,10 +253,22 @@ test('local persistence serializes edits and recovers after failed operations', 
     );
 
     await t.test(
-      'concurrent deletion and update preserve the remaining finding',
+      'concurrent rejection and update retain both shared findings',
       async () => {
         await Promise.all([
-          deleteLocalFinding('finding-1'),
+          updateLocalFinding(
+            'finding-1',
+            { reviewDecision: 'rejected' },
+            undefined,
+            'later',
+            {
+              id: 'rejecting-reviewer',
+              username: 'rejecting-reviewer',
+              displayName: 'Reviewer',
+              role: 'reviewer',
+              reviewerSlot: null,
+            }
+          ),
           updateLocalFinding(
             'finding-2',
             { doctorNote: 'kept' },
@@ -266,9 +277,18 @@ test('local persistence serializes edits and recovers after failed operations', 
           ),
         ]);
         const result = await getLocalCaseDetail('case-1');
-        assert.equal(result.findings.length, 1);
-        assert.equal(result.findings[0].doctorNote, 'kept');
-        assert.equal((await getLocalStats()).totalFindings, 1);
+        assert.equal(result.findings.length, 2);
+        assert.equal(
+          result.findings.find((f) => f.id === 'finding-2').doctorNote,
+          'kept'
+        );
+        assert.equal(
+          result.findings
+            .find((f) => f.id === 'finding-1')
+            .reviews.find((r) => r.userId === 'rejecting-reviewer').decision,
+          'rejected'
+        );
+        assert.equal((await getLocalStats()).totalFindings, 2);
       }
     );
 

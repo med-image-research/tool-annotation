@@ -12,7 +12,6 @@ import {
 } from '@/domain/findings/consensus';
 import type { AuthUser } from '@/lib/types/auth';
 import type { BoundingBox } from '@/lib/types/geometry';
-import type { CaseSummary } from '@/lib/types/cases';
 import type { FindingMutationResponse } from '@/lib/types/api';
 import type {
   FindingPatchInput,
@@ -21,7 +20,6 @@ import type {
 } from '@/lib/types/findings';
 import { recomputeCaseSummaryInDb } from '@/server/cases/persistence/case-summaries.repository';
 import {
-  deleteLocalFinding,
   getLocalFindingsForExport,
   updateLocalFinding,
 } from '@/server/persistence/local/local-store';
@@ -31,7 +29,6 @@ import {
 } from '@/domain/findings/finding-review';
 import { listFindingReviews } from './persistence/reviews.repository';
 import {
-  deleteStoredFinding,
   getStoredFinding,
   listStoredFindingsForExport,
   saveFindingState,
@@ -208,21 +205,6 @@ export async function updateFinding(
 
   updated.reviews = reviews;
   return { finding: updated, caseSummary };
-}
-
-export async function deleteFinding(
-  id: string,
-  viewer?: AuthUser | null
-): Promise<{ imageId: string; caseSummary: CaseSummary | null } | null> {
-  assertReviewerWrite(viewer);
-  if (!hasDatabase()) {
-    return deleteLocalFinding(id, viewer);
-  }
-
-  const imageId = await deleteStoredFinding(id);
-  if (!imageId) return null;
-  const caseSummary = await recomputeCaseSummaryInDb(imageId, null, viewer);
-  return { imageId, caseSummary };
 }
 
 export async function getAllFindingsForExport(): Promise<

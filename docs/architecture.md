@@ -136,3 +136,7 @@ Adjudicator dùng lại `XrayCanvas`, `FindingsPanel`, `FindingCard` và các co
 Preview adjudicator được chọn qua `domain/findings/adjudication-preview.ts`; component không tự cài lại thứ tự ưu tiên reviewer. `syncFindingMutationResult` đối chiếu detail/list cache cho cả lưu reviewer và chấp nhận của adjudicator. Ở PostgreSQL, lệnh lưu reviewer giữ nguyên các trường canonical khi bản ghi hiện tại đã `resolved`; xác nhận cả ca cũng không ghi đè trạng thái hoặc bbox đã chốt. Snapshot riêng của reviewer vẫn được lưu.
 
 Xem [bản đồ tra cứu code](code-navigation.md) để tìm điểm bắt đầu, các contract trạng thái và component dùng chung.
+
+Reviewer dùng cùng mutation cập nhật finding cho quyết định Không đồng ý; không có mutation xóa phần tử khỏi cache. DELETE từ client cũ được ánh xạ sang rejected của user hiện tại. Các repository không còn chức năng xóa finding dùng chung trong luồng ứng dụng. Cả JSON local và PostgreSQL giữ kết quả canonical đã resolved khi reviewer tiếp tục chỉnh/reject snapshot riêng.
+
+Truy xuất symbol và references qua Serena theo [quy tắc công cụ](serena.md); project config và memory nằm ở `.serena`, cache bị bỏ qua. Thông tin nghiệp vụ trong tài liệu/source có ưu tiên hơn memory nếu chúng lệch nhau.

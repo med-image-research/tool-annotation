@@ -29,7 +29,6 @@ interface FindingsPanelProps {
   activeFindingId: string | null;
   selectedBox: SelectedBoxRef | null;
   modelFilter: string;
-  deletingFindingId: string | null;
   onSelectFinding: (findingId: string) => void;
   onSelectBox: (ref: SelectedBoxRef) => void;
   onStartDrawForFinding: (findingId: string) => void;
@@ -39,7 +38,6 @@ interface FindingsPanelProps {
     findingText: string,
     abnormalityTag: string
   ) => void;
-  onDeleteFinding: (findingId: string) => void;
   onReviewFinding: (
     findingId: string,
     decision: 'approved' | 'rejected' | 'draft',
@@ -59,13 +57,11 @@ export function FindingsPanel({
   activeFindingId,
   selectedBox,
   modelFilter,
-  deletingFindingId,
   onSelectFinding,
   onSelectBox,
   onStartDrawForFinding,
   onDeleteBox,
   onEditFindingText,
-  onDeleteFinding,
   onReviewFinding,
   onUpdateNote,
   onApplyInference,
@@ -205,7 +201,6 @@ export function FindingsPanel({
               selectedBox={selectedBox}
               inferences={inferencesByFinding.get(f.id)}
               modelFilter={modelFilter}
-              isDeleting={deletingFindingId === f.id}
               onSelect={() => onSelectFinding(f.id)}
               onSelectBox={onSelectBox}
               onStartDraw={() => onStartDrawForFinding(f.id)}
@@ -213,7 +208,6 @@ export function FindingsPanel({
               onEditFindingText={(text, tag) =>
                 onEditFindingText(f.id, text, tag)
               }
-              onDeleteFinding={() => onDeleteFinding(f.id)}
               onReview={(decision, isFinal) =>
                 onReviewFinding(f.id, decision, isFinal)
               }
