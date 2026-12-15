@@ -20,7 +20,8 @@
 - Reviewer nhìn thấy snapshot riêng của mình. Dữ liệu canonical là kết quả đồng thuận/chốt, không phải bản nháp của bác sĩ đang đăng nhập. Xem `src/domain/findings/consensus.ts`.
 - “Không đồng ý” chỉ lưu quyết định rejected của reviewer. Không xóa finding, inference AI hay review người khác. API DELETE cũ được giữ để chuyển thành cùng quyết định này; không còn hàm xóa finding dùng chung trong luồng ứng dụng.
 - Vẽ bbox lưu nháp. `approved` hoặc `rejected` mới là quyết định đã đánh giá. `resolved` là trạng thái chốt bởi adjudicator; khác với `approved` của một reviewer.
-- Adjudicator chỉ đọc annotation và chấp nhận snapshot đã lưu. Ẩn nút không thay thế kiểm tra quyền ở service/API.
+- Adjudicator chỉ đọc annotation, chấp nhận một snapshot đã lưu hoặc từ chối bản của reviewer. Ẩn nút không thay thế kiểm tra quyền ở service/API.
+- Quyết định duyệt khác với quyết định của reviewer. `getOpinionDisposition` trả accepted cho một nguồn được chọn, rejected cho mọi nguồn còn lại, hoặc kiểm tra `adjudicationRejections` theo phiên bản snapshot nếu chưa chốt. Từ chối bản không thay đổi `review.decision` của bác sĩ.
 - Preview chỉ hiện annotation của reviewer đang chọn trên finding đang chọn. Quy tắc chọn bản preview nằm trong domain, không lặp lại trong component.
 - Sau khi ghi, chi tiết ca, thống kê và bộ lọc sidebar phải được đối chiếu lại với server. Dùng chung lifecycle mutation và helper cache.
 - Reviewer tiếp tục lưu snapshot riêng sau khi adjudicator chốt. Các lệnh ghi reviewer kiểm tra trạng thái hiện tại trong SQL để giữ kết quả canonical đã `resolved`, kể cả khi service đọc dữ liệu trước thời điểm chốt.

@@ -1,6 +1,7 @@
 import 'server-only';
 import {
   acceptReviewerOpinion,
+  rejectReviewerOpinion,
   reviewerOpinions,
 } from '@/domain/findings/adjudication';
 import { deriveViewerCaseSummary } from '@/domain/cases/viewer-summary';
@@ -24,6 +25,7 @@ import type {
   FindingMutationResponse,
 } from '@/lib/types/api';
 import type {
+  AdjudicationAction,
   FindingPatchInput,
   ReferenceFinding,
   VerificationStatus,
@@ -330,12 +332,15 @@ export async function adjudicateLocalFinding(
   reviewerId: string,
   user: AuthUser,
   nowIso: string,
-  reviewUpdatedAt: string
+  reviewUpdatedAt: string,
+  action: AdjudicationAction = 'accept'
 ): Promise<FindingMutationResponse | null> {
   return mutateLocalStore((store) => {
     const index = store.findings.findIndex((finding) => finding.id === id);
     if (index < 0) return null;
-    const finding = acceptReviewerOpinion(
+    const decide =
+      action === 'reject' ? rejectReviewerOpinion : acceptReviewerOpinion;
+    const finding = decide(
       store.findings[index],
       reviewerId,
       user,

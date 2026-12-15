@@ -9,6 +9,13 @@ export type AbnormalityStatus =
 export type ConsensusStatus =
   'pending' | 'partial' | 'agreed' | 'conflict' | 'resolved';
 
+export type AdjudicationAction = 'accept' | 'reject';
+export type OpinionDisposition = 'pending' | 'accepted' | 'rejected';
+export interface AdjudicationRejection {
+  reviewerId: string;
+  reviewUpdatedAt: string;
+}
+
 export interface FindingReview {
   id: number;
   findingId: string;
@@ -24,6 +31,7 @@ export interface FindingReview {
   note: string;
   isFinalResolution: boolean;
   sourceReviewUserId?: string | null;
+  adjudicationRejections?: AdjudicationRejection[];
   userRole?: UserRole;
   updatedAt: string;
 }

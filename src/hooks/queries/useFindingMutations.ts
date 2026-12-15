@@ -13,6 +13,7 @@ import {
 } from '@/domain/findings/finding-updates';
 import type { AuthUser } from '@/lib/types/auth';
 import type {
+  AdjudicationAction,
   FindingPatchInput,
   VerificationStatus,
 } from '@/lib/types/findings';
@@ -165,12 +166,14 @@ export function useAdjudicateFindingMutation() {
       findingId,
       reviewerId,
       reviewUpdatedAt,
+      action,
     }: {
       imageId: string;
       findingId: string;
       reviewerId: string;
       reviewUpdatedAt: string;
-    }) => adjudicateFindingApi(findingId, reviewerId, reviewUpdatedAt),
+      action?: AdjudicationAction;
+    }) => adjudicateFindingApi(findingId, reviewerId, reviewUpdatedAt, action),
     onMutate: ({ imageId }) => snapshotCaseCaches(queryClient, imageId),
     onSuccess: (data, { imageId }) => {
       if (hasQueuedCaseWrites(queryClient, imageId)) return;

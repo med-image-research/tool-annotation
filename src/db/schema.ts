@@ -10,6 +10,7 @@ import {
   unique,
 } from 'drizzle-orm/pg-core';
 import type { AtomicImpressionItem } from '@/lib/types/cases';
+import type { AdjudicationRejection } from '@/lib/types/findings';
 import type { BoundingBox } from '@/lib/types/geometry';
 import type { PredictedBox } from '@/lib/types/inferences';
 
@@ -133,6 +134,10 @@ export const findingReviews = pgTable(
       .default([]),
     note: text('note').notNull().default(''),
     isFinalResolution: boolean('is_final_resolution').notNull().default(false),
+    adjudicationRejections: jsonb('adjudication_rejections')
+      .$type<AdjudicationRejection[]>()
+      .notNull()
+      .default([]),
     sourceReviewUserId: text('source_review_user_id').references(
       () => users.id,
       { onDelete: 'set null' }

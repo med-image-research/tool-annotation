@@ -1,9 +1,14 @@
 import type { AuthUser } from '@/lib/types/auth';
-import type { FindingReview, ReferenceFinding } from '@/lib/types/findings';
+import type {
+  FindingReview,
+  OpinionDisposition,
+  ReferenceFinding,
+} from '@/lib/types/findings';
 import { boxesEqual } from '@/domain/annotations/bbox';
 import { mapAbnormalityTag } from './abnormality';
 import {
   isAdjudicatorUser,
+  getFinalReview,
   isCommittedDecision,
   mergeFindingReview,
 } from './consensus';
@@ -26,7 +31,7 @@ export class InvalidAdjudicationError extends Error {
 export function assertReviewerWrite(user?: AuthUser | null) {
   if (isAdjudicatorUser(user)) {
     throw new ReviewPermissionError(
-      'Adjudicator chỉ có thể chấp nhận đánh giá của reviewer.'
+      'Adjudicator chỉ có thể duyệt đánh giá của reviewer.'
     );
   }
 }
@@ -40,14 +45,12 @@ export function reviewerOpinions(finding: ReferenceFinding): FindingReview[] {
   );
 }
 
-/** Copy the saved review, never annotation data submitted by the adjudicator. */
-export function acceptReviewerOpinion(
+function getAdjudicationSource(
   finding: ReferenceFinding,
   reviewerId: string,
   adjudicator: AuthUser,
-  nowIso: string,
   expectedReviewUpdatedAt?: string
-): ReferenceFinding {
+): FindingReview {
   if (!isAdjudicatorUser(adjudicator)) {
     throw new ReviewPermissionError('Chỉ adjudicator được duyệt đánh giá.');
   }
@@ -65,6 +68,23 @@ export function acceptReviewerOpinion(
       409
     );
   }
+  return source;
+}
+
+/** Copy the saved review, never annotation data submitted by the adjudicator. */
+export function acceptReviewerOpinion(
+  finding: ReferenceFinding,
+  reviewerId: string,
+  adjudicator: AuthUser,
+  nowIso: string,
+  expectedReviewUpdatedAt?: string
+): ReferenceFinding {
+  const source = getAdjudicationSource(
+    finding,
+    reviewerId,
+    adjudicator,
+    expectedReviewUpdatedAt
+  );
   const abnormality = mapAbnormalityTag(source.abnormalityTagSnapshot);
   const accepted: ReferenceFinding = {
     ...finding,
@@ -99,6 +119,72 @@ export function acceptReviewerOpinion(
     ...accepted,
     ...mergeFindingReview(finding.reviews ?? [], finalReview),
   };
+}
+
+/** A refusal belongs to adjudication; it never changes a reviewer's own decision. */
+export function rejectReviewerOpinion(
+  finding: ReferenceFinding,
+  reviewerId: string,
+  adjudicator: AuthUser,
+  nowIso: string,
+  expectedReviewUpdatedAt?: string
+): ReferenceFinding {
+  const source = getAdjudicationSource(
+    finding,
+    reviewerId,
+    adjudicator,
+    expectedReviewUpdatedAt
+  );
+  const final = getFinalReview(finding.reviews ?? []);
+  if (final?.sourceReviewUserId === reviewerId) {
+    throw new InvalidAdjudicationError(
+      'Bản này đang được chọn. Chấp nhận bản khác để thay thế.',
+      409
+    );
+  }
+  if (final?.sourceReviewUserId) return finding; // Every other source is already refused.
+  const previous = finding.reviews?.find(
+    (review) => review.userId === adjudicator.id
+  );
+  const rejection = { reviewerId, reviewUpdatedAt: source.updatedAt };
+  const review: FindingReview = {
+    ...createReviewSnapshot(finding, adjudicator, 'draft', false, nowIso),
+    sourceReviewUserId: null,
+    adjudicationRejections: [
+      ...(previous?.adjudicationRejections ?? []).filter(
+        (item) => item.reviewerId !== reviewerId
+      ),
+      rejection,
+    ],
+  };
+  return {
+    ...finding,
+    reviews: mergeFindingReview(finding.reviews ?? [], review).reviews,
+    updatedAt: nowIso,
+  };
+}
+
+export function getOpinionDisposition(
+  finding: ReferenceFinding,
+  review: FindingReview
+): OpinionDisposition {
+  const final = getFinalReview(finding.reviews ?? []);
+  if (isAcceptedOpinion(review, final)) return 'accepted';
+  if (final?.sourceReviewUserId && final.sourceReviewUserId !== review.userId)
+    return 'rejected';
+  const refused = finding.reviews?.some(
+    (author) =>
+      isAdjudicatorUser({
+        role: author.userRole ?? 'reviewer',
+        reviewerSlot: author.reviewerSlot,
+      }) &&
+      author.adjudicationRejections?.some(
+        (item) =>
+          item.reviewerId === review.userId &&
+          item.reviewUpdatedAt === review.updatedAt
+      )
+  );
+  return refused ? 'rejected' : 'pending';
 }
 
 /** A reviewer may continue editing after adjudication; badge only the saved version. */

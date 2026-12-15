@@ -1,5 +1,7 @@
 # Kiểm tra tình huống adjudicator — 15/12/2026
 
+> Cập nhật UI sau đợt kiểm tra này: nút preview đã bỏ, bấm nội dung thẻ để xem khung. Thẻ chỉ có Chấp nhận / Không đồng ý; một bản accepted thì các bản khác bị đánh dấu rejected bởi admin. Các quy tắc giữ review gốc và chỉ một nguồn cuối cùng vẫn áp dụng.
+
 Phạm vi: hai reviewer, hàng đợi admin, xem annotation và chọn nguồn kết quả theo từng finding. Đợt này bổ sung test, giữ nguyên hành vi ứng dụng.
 
 ## Kết quả theo tình huống

@@ -163,6 +163,8 @@ test('adjudication service persists the canonical snapshot and final review toge
   assert.equal(writes.length, 1);
   assert.deepEqual(writes[0][1].boxes, source.boxesSnapshot);
   assert.equal(writes[0][3].sourceReviewUserId, reviewer.id);
+  assert.equal(writes[0][1].finalReviewerId, admin.id);
+  assert.equal(result.finding.finalReviewerId, admin.id);
   assert.equal(result.caseSummary.consensusStatus, 'resolved');
   await assert.rejects(
     service.adjudicateFinding(base.id, reviewer.id, reviewer, source.updatedAt),
@@ -212,6 +214,7 @@ test('dedicated endpoint enforces role and only accepts the selected reviewer id
         reviewer.id,
         admin,
         source.updatedAt,
+        'accept',
       ]);
   }
 });

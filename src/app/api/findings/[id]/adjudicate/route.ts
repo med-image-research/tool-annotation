@@ -28,14 +28,16 @@ export async function POST(
       !body.reviewerId.trim() ||
       typeof body.reviewUpdatedAt !== 'string' ||
       !Number.isFinite(Date.parse(body.reviewUpdatedAt)) ||
+      (body.action !== undefined &&
+        body.action !== 'accept' &&
+        body.action !== 'reject') ||
       Object.keys(body).some(
-        (key) => !['reviewerId', 'reviewUpdatedAt'].includes(key)
+        (key) => !['reviewerId', 'reviewUpdatedAt', 'action'].includes(key)
       )
     ) {
       return Response.json(
         {
-          error:
-            'Gửi reviewerId và reviewUpdatedAt của đánh giá cần chấp nhận.',
+          error: 'Gửi reviewerId và reviewUpdatedAt của đánh giá cần duyệt.',
         },
         { status: 400 }
       );
@@ -45,7 +47,8 @@ export async function POST(
       id,
       body.reviewerId,
       user,
-      body.reviewUpdatedAt
+      body.reviewUpdatedAt,
+      body.action ?? 'accept'
     );
     if (!result)
       return Response.json(

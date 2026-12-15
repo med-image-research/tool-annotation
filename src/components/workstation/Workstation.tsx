@@ -542,12 +542,13 @@ export function Workstation({
                       setSelectedBox(null);
                       setShowAllBoxes(true);
                     }}
-                    onAccept={(review) =>
+                    onDecision={(review, action) =>
                       adjudicateMutation.mutate({
                         imageId: currentCase.imageId,
                         findingId: review.findingId,
                         reviewerId: review.userId,
                         reviewUpdatedAt: review.updatedAt,
+                        action,
                       })
                     }
                   />

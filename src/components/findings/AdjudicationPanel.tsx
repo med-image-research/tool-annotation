@@ -1,8 +1,9 @@
 'use client';
 
-import { Check, ClipboardCheck, Eye, MessageSquareText } from 'lucide-react';
+import { useId } from 'react';
+import { Check, ClipboardCheck, X, MessageSquareText } from 'lucide-react';
 import {
-  isAcceptedOpinion,
+  getOpinionDisposition,
   reviewerOpinions,
 } from '@/domain/findings/adjudication';
 import {
@@ -11,7 +12,11 @@ import {
 } from '@/domain/findings/consensus';
 import { isFindingMissingRequiredBoxes } from '@/domain/findings/finding-review';
 import { mapAbnormalityTag } from '@/domain/findings/abnormality';
-import type { ReferenceFinding, FindingReview } from '@/lib/types/findings';
+import type {
+  AdjudicationAction,
+  ReferenceFinding,
+  FindingReview,
+} from '@/lib/types/findings';
 import { AbnormalityBadge } from '@/components/ui/AbnormalityBadge';
 import { FilterBadge } from '@/components/ui/FilterBadge';
 
@@ -24,7 +29,7 @@ interface AdjudicationPanelProps {
   error: string | null;
   onSelectFinding: (id: string) => void;
   onPreview: (review: FindingReview) => void;
-  onAccept: (review: FindingReview) => void;
+  onDecision: (review: FindingReview, action: AdjudicationAction) => void;
 }
 
 export function AdjudicationPanel({
@@ -36,8 +41,9 @@ export function AdjudicationPanel({
   error,
   onSelectFinding,
   onPreview,
-  onAccept,
+  onDecision,
 }: AdjudicationPanelProps) {
+  const previewGroupId = useId();
   const finding =
     findings.find((item) => item.id === activeFindingId) ?? findings[0];
   const opinions = finding ? reviewerOpinions(finding) : [];
@@ -99,8 +105,8 @@ export function AdjudicationPanel({
               {finding.originalFindingText || finding.findingText}
             </p>
             <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-              Chọn reviewer để xem annotation trên ảnh, rồi chấp nhận đánh giá
-              phù hợp.
+              Chọn thẻ reviewer để xem khung. Chấp nhận một bản sẽ tự đánh dấu
+              các bản còn lại là Không đồng ý.
             </p>
           </div>
         )}
@@ -128,7 +134,12 @@ export function AdjudicationPanel({
         )}
         {opinions.map((review) => {
           const previewing = previewUserId === review.userId;
-          const accepted = isAcceptedOpinion(review, finalReview);
+          const disposition = finding
+            ? getOpinionDisposition(finding, review)
+            : 'pending';
+          const accepted = disposition === 'accepted';
+          const rejected = disposition === 'rejected';
+          const previewId = `${previewGroupId}-${review.userId}`;
           const abnormality = mapAbnormalityTag(review.abnormalityTagSnapshot);
           const missingBoxes =
             review.decision === 'approved' &&
@@ -142,72 +153,98 @@ export function AdjudicationPanel({
             <section
               key={review.userId}
               aria-label={`Đánh giá của ${review.displayName}`}
+              data-adjudication={disposition}
               className={`overflow-hidden rounded-xl border ${previewing ? 'border-[var(--accent-border)] bg-[var(--bg-card-active)]' : 'border-[var(--border-main)] bg-[var(--bg-card)]'}`}
             >
-              <div className="space-y-3 p-3.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <h3 className="break-words text-sm font-semibold text-[var(--text-primary)]">
-                      {review.displayName}
-                    </h3>
-                    <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                      {review.boxesSnapshot.length} bbox
-                    </p>
-                  </div>
-                  <span
-                    className={`shrink-0 rounded-md px-2 py-1 text-[11px] font-medium ${review.decision === 'draft' ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300' : review.decision === 'rejected' ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300' : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'}`}
-                  >
-                    {review.decision === 'draft'
-                      ? 'Bản nháp'
-                      : review.decision === 'rejected'
-                        ? 'Không đồng ý'
-                        : 'Đã xác nhận'}
+              <div className="relative">
+                <input
+                  id={previewId}
+                  type="radio"
+                  name={`${previewGroupId}-${finding?.id}`}
+                  value={review.userId}
+                  checked={previewing}
+                  onChange={() => onPreview(review)}
+                  className="peer sr-only"
+                />
+                <label
+                  htmlFor={previewId}
+                  className="absolute inset-0 cursor-pointer rounded-t-xl peer-focus-visible:outline-2 peer-focus-visible:outline-offset-[-2px] peer-focus-visible:outline-[var(--accent-text)]"
+                >
+                  <span className="sr-only">
+                    Xem khung của {review.displayName}
                   </span>
+                </label>
+                <div className="pointer-events-none space-y-3 p-3.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="break-words text-sm font-semibold text-[var(--text-primary)]">
+                        {review.displayName}
+                      </h3>
+                      <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                        {review.boxesSnapshot.length} bbox
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-md px-2 py-1 text-[11px] font-medium ${review.decision === 'draft' ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300' : review.decision === 'rejected' ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300' : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'}`}
+                    >
+                      {review.decision === 'draft'
+                        ? 'Bản nháp'
+                        : review.decision === 'rejected'
+                          ? 'Reviewer: Không đồng ý'
+                          : 'Reviewer: Xác nhận'}
+                    </span>
+                  </div>
+                  <AbnormalityBadge status={abnormality.status} />
+                  <p className="text-[13px] leading-relaxed text-[var(--text-primary)]">
+                    {review.findingTextSnapshot}
+                  </p>
+                  {review.note && (
+                    <blockquote className="whitespace-pre-wrap border-l-2 border-[var(--border-strong)] pl-3 text-xs leading-relaxed text-[var(--text-secondary)]">
+                      {review.note}
+                    </blockquote>
+                  )}
+                  {!canAccept && (
+                    <p className="text-xs text-[var(--text-muted)]">
+                      {missingBoxes
+                        ? 'Thiếu bbox tổn thương.'
+                        : 'Đang làm, chưa thể duyệt.'}
+                    </p>
+                  )}
                 </div>
-                <AbnormalityBadge status={abnormality.status} />
-                <p className="text-[13px] leading-relaxed text-[var(--text-primary)]">
-                  {review.findingTextSnapshot}
-                </p>
-                {review.note && (
-                  <blockquote className="whitespace-pre-wrap border-l-2 border-[var(--border-strong)] pl-3 text-xs leading-relaxed text-[var(--text-secondary)]">
-                    {review.note}
-                  </blockquote>
-                )}
-                {!canAccept && (
-                  <p className="text-xs text-[var(--text-muted)]">
-                    {missingBoxes
-                      ? 'Thiếu bbox tổn thương.'
-                      : 'Đang làm, chưa thể duyệt.'}
-                  </p>
-                )}
-                {accepted && (
-                  <p className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
-                    <Check aria-hidden="true" className="size-3.5" />
-                    Đã chấp nhận đánh giá này
-                  </p>
-                )}
               </div>
               <div className="grid grid-cols-2 gap-2 border-t border-[var(--border-main)] px-3.5 py-2.5">
                 <button
                   type="button"
-                  aria-pressed={previewing}
-                  onClick={() => onPreview(review)}
-                  className="flex min-h-9 items-center justify-center gap-1.5 rounded-lg text-xs font-medium text-[var(--accent-text)] hover:bg-[var(--accent-bg)]"
+                  aria-pressed={accepted}
+                  disabled={saving || !canAccept || accepted}
+                  onClick={() => {
+                    onPreview(review);
+                    onDecision(review, 'accept');
+                  }}
+                  className={`flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium transition-colors disabled:cursor-default disabled:aria-[pressed=false]:opacity-45 ${accepted ? 'bg-emerald-700 text-white' : 'border border-[var(--border-main)] text-[var(--accent-text)] hover:bg-[var(--accent-bg)]'}`}
                 >
-                  <Eye aria-hidden="true" className="size-3.5" />
-                  {previewing ? 'Đang xem khung' : 'Xem annotation'}
+                  {accepted && (
+                    <Check aria-hidden="true" className="size-3.5" />
+                  )}
+                  Chấp nhận
                 </button>
                 <button
                   type="button"
-                  disabled={saving || !canAccept || accepted || !previewing}
-                  onClick={() => onAccept(review)}
-                  className="min-h-9 rounded-lg bg-sky-700 px-2 text-xs font-medium text-white hover:bg-sky-800 disabled:cursor-default disabled:opacity-45"
+                  aria-pressed={rejected}
+                  disabled={
+                    saving ||
+                    !isCommittedDecision(review.decision) ||
+                    rejected ||
+                    finalReview?.sourceReviewUserId === review.userId
+                  }
+                  onClick={() => {
+                    onPreview(review);
+                    onDecision(review, 'reject');
+                  }}
+                  className={`flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium transition-colors disabled:cursor-default disabled:aria-[pressed=false]:opacity-45 ${rejected ? 'bg-rose-700 text-white' : 'border border-[var(--border-main)] text-[var(--text-secondary)] hover:border-rose-500/40 hover:text-rose-600'}`}
                 >
-                  {saving && previewing
-                    ? 'Đang lưu…'
-                    : accepted
-                      ? 'Đã chấp nhận'
-                      : 'Chấp nhận'}
+                  {rejected && <X aria-hidden="true" className="size-3.5" />}
+                  Không đồng ý
                 </button>
               </div>
             </section>

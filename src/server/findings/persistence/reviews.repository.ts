@@ -53,6 +53,7 @@ export function upsertFindingReviews(
         note: review.note,
         isFinalResolution: review.isFinalResolution,
         sourceReviewUserId: review.sourceReviewUserId ?? null,
+        adjudicationRejections: review.adjudicationRejections ?? [],
         updatedAt,
       }))
     )
@@ -66,6 +67,7 @@ export function upsertFindingReviews(
         note: sql`excluded.note`,
         isFinalResolution: sql`excluded.is_final_resolution`,
         sourceReviewUserId: sql`excluded.source_review_user_id`,
+        adjudicationRejections: sql`excluded.adjudication_rejections`,
         updatedAt,
       },
     });

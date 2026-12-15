@@ -213,11 +213,18 @@ test('identical reviewer annotations still show exactly one accepted card', () =
         error: null,
         onSelectFinding() {},
         onPreview() {},
-        onAccept() {},
+        onDecision() {},
       })
     );
-    assert.equal((markup.match(/Đã chấp nhận đánh giá này/g) ?? []).length, 1);
-    assert.equal((markup.match(/>Đã chấp nhận<\/button>/g) ?? []).length, 1);
+    assert.equal(
+      (markup.match(/data-adjudication="accepted"/g) ?? []).length,
+      1
+    );
+    assert.equal(
+      (markup.match(/data-adjudication="rejected"/g) ?? []).length,
+      1
+    );
+    assert.doesNotMatch(markup, /Đang xem khung|Xem annotation/);
     assert.match(markup, /Đánh giá của Reviewer A/);
     assert.match(markup, /Đánh giá của Reviewer B/);
   }

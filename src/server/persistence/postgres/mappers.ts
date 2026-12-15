@@ -141,6 +141,7 @@ export function mapReviewJoinRow(row: {
         ? row.userRole
         : 'reviewer',
     sourceReviewUserId: row.review.sourceReviewUserId ?? null,
+    adjudicationRejections: row.review.adjudicationRejections ?? [],
     decision:
       row.review.decision === 'rejected'
         ? 'rejected'
