@@ -21,6 +21,7 @@ export function createReviewSnapshot(
     username: user.username,
     displayName: user.displayName,
     reviewerSlot: user.reviewerSlot,
+    userRole: user.role,
     decision,
     findingTextSnapshot: finding.findingText,
     abnormalityTagSnapshot: finding.abnormalityTag,

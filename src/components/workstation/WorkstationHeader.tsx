@@ -28,6 +28,7 @@ import type { AuthUser } from '@/lib/types/auth';
 import type { DatasetStats } from '@/lib/types/cases';
 
 interface WorkstationHeaderProps {
+  readOnly?: boolean;
   leftOpen: boolean;
   rightOpen: boolean;
   theme: 'light' | 'dark';
@@ -54,6 +55,7 @@ interface WorkstationHeaderProps {
 }
 
 export function WorkstationHeader({
+  readOnly = false,
   leftOpen,
   rightOpen,
   theme,
@@ -148,7 +150,7 @@ export function WorkstationHeader({
           <button
             type="button"
             onClick={onJumpConflicts}
-            title="Lọc các ca có 2 bác sĩ trái quan điểm để BS 3 chốt"
+            title="Xem các ca có đánh giá khác nhau giữa reviewer"
             className="h-8 px-2.5 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-700 dark:text-amber-300 text-[11px] font-medium hover:bg-amber-500/25 transition-colors flex items-center gap-1 shrink-0"
           >
             <AlertTriangle className="w-3.5 h-3.5" />
@@ -212,30 +214,32 @@ export function WorkstationHeader({
         )}
 
         <div className="h-8 flex items-center bg-[var(--bg-control)] rounded-lg border border-[var(--border-main)] divide-x divide-[var(--border-main)] overflow-hidden">
-          <div className="h-full flex items-center px-0.5">
-            <IconButton
-              variant="ghost"
-              size="sm"
-              className="w-7"
-              type="button"
-              onClick={onUndo}
-              disabled={!canUndo}
-              title="Hoàn tác chỉnh sửa BBox (Ctrl+Z)"
-            >
-              <Undo2 className="w-3.5 h-3.5" />
-            </IconButton>
-            <IconButton
-              variant="ghost"
-              size="sm"
-              className="w-7"
-              type="button"
-              onClick={onRedo}
-              disabled={!canRedo}
-              title="Làm lại (Ctrl+Y)"
-            >
-              <Redo2 className="w-3.5 h-3.5" />
-            </IconButton>
-          </div>
+          {!readOnly && (
+            <div className="h-full flex items-center px-0.5">
+              <IconButton
+                variant="ghost"
+                size="sm"
+                className="w-7"
+                type="button"
+                onClick={onUndo}
+                disabled={!canUndo}
+                title="Hoàn tác chỉnh sửa BBox (Ctrl+Z)"
+              >
+                <Undo2 className="w-3.5 h-3.5" />
+              </IconButton>
+              <IconButton
+                variant="ghost"
+                size="sm"
+                className="w-7"
+                type="button"
+                onClick={onRedo}
+                disabled={!canRedo}
+                title="Làm lại (Ctrl+Y)"
+              >
+                <Redo2 className="w-3.5 h-3.5" />
+              </IconButton>
+            </div>
+          )}
 
           <a
             href="/api/export"

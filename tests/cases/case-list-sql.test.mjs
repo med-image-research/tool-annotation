@@ -37,3 +37,25 @@ test('disabling model boxes avoids AI counts and checks only missing doctor boxe
   assert.match(sql, /reference_findings.box_count = 0/);
   assert.deepEqual(params, []);
 });
+
+test('adjudication queue requires a committed reviewer opinion on an unresolved finding', () => {
+  const { buildCasesWhereClause } = load(
+    'server/cases/persistence/cases.filters.ts'
+  );
+  const query = db
+    .select()
+    .from(cases)
+    .where(buildCasesWhereClause('reviewable', 'all', '', 'both'))
+    .toSQL();
+  assert.match(query.sql, /rf.image_id = cases.image_id/);
+  assert.match(query.sql, /rf.consensus_status <> 'resolved'/);
+  assert.match(query.sql, /fr.decision IN \('approved', 'rejected'\)/);
+  assert.match(query.sql, /u.role = 'reviewer'/);
+  assert.match(query.sql, /NOT fr.is_final_resolution/);
+  const finished = db
+    .select()
+    .from(cases)
+    .where(buildCasesWhereClause('adjudicated', 'all', '', 'both'))
+    .toSQL();
+  assert.deepEqual(finished.params, ['resolved']);
+});

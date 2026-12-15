@@ -15,6 +15,9 @@ import type { ReferenceFinding } from '@/lib/types/findings';
 import type { SelectedBoxRef } from '@/lib/canvas/types';
 
 interface CanvasBoxesOverlayProps extends CanvasInferenceBoxesProps {
+  readOnly?: boolean;
+  annotationLabel?: string;
+  onSelectBox?: (ref: SelectedBoxRef) => void;
   visibleFindings: ReferenceFinding[];
   activeColor: DoctorBoxTheme;
   selectedBox: SelectedBoxRef | null;
@@ -36,6 +39,9 @@ interface CanvasBoxesOverlayProps extends CanvasInferenceBoxesProps {
 }
 
 export function CanvasBoxesOverlay({
+  readOnly = false,
+  annotationLabel = 'Bác sĩ',
+  onSelectBox,
   visibleFindings,
   activeFinding,
   activeColor,
@@ -68,7 +74,13 @@ export function CanvasBoxesOverlay({
               data-finding-id={f.id}
               data-box-source="doctor"
               data-selected={isSelected}
-              onPointerDown={(e) => onStartMoveBox(e, f.id, bIdx, b)}
+              onPointerDown={(e) => {
+                if (readOnly) {
+                  if (effectiveTool !== 'select' || e.button !== 0) return;
+                  e.stopPropagation();
+                  onSelectBox?.({ findingId: f.id, boxIndex: bIdx });
+                } else onStartMoveBox(e, f.id, bIdx, b);
+              }}
               style={{
                 left: `${b[0] * 100}%`,
                 top: `${b[1] * 100}%`,
@@ -86,20 +98,22 @@ export function CanvasBoxesOverlay({
               }}
               className={`absolute border-solid ${isSelected ? 'border-[3px]' : 'border-2'} transition-colors ${
                 effectiveTool === 'select'
-                  ? 'cursor-move pointer-events-auto'
+                  ? readOnly
+                    ? 'cursor-pointer pointer-events-auto'
+                    : 'cursor-move pointer-events-auto'
                   : 'pointer-events-none'
               } ${isSelected ? 'z-20' : isActiveFinding ? 'z-10' : 'z-0'}`}
             >
               {(showLabels || isSelected) && (
                 <CanvasBoxLabel
                   box={b}
-                  label="Bác sĩ"
+                  label={annotationLabel}
                   detail={f.rfLabel}
                   color={color.hex}
                   confidence={f.boxScores?.[bIdx]}
                 >
                   {f.verificationStatus === 'verified' && <span>✓</span>}
-                  {isSelected && (
+                  {isSelected && !readOnly && (
                     <button
                       type="button"
                       onPointerDown={(e) => e.stopPropagation()}
@@ -116,7 +130,7 @@ export function CanvasBoxesOverlay({
                 </CanvasBoxLabel>
               )}
 
-              {isSelected && effectiveTool === 'select' && (
+              {isSelected && !readOnly && effectiveTool === 'select' && (
                 <BoxResizeHandles
                   color={color.hex}
                   onResize={(event, handle) =>

@@ -7,7 +7,6 @@ import {
   isAdjudicatorUser,
 } from '@/domain/findings/consensus';
 import type { AuthUser } from '@/lib/types/auth';
-import type { FindingReview } from '@/lib/types/findings';
 import type { XrayCase } from '@/lib/types/cases';
 import type {
   useUpdateFindingMutation,
@@ -37,7 +36,7 @@ export function useWorkstationReviewActions({
       decision: 'approved' | 'rejected' | 'draft',
       isFinalResolution = false
     ) => {
-      if (!currentCase) return;
+      if (!currentCase || isAdjudicatorUser(currentUser)) return;
       if (decision === 'approved') {
         const target = currentCase.findings.find((f) => f.id === findingId);
         if (target && isFindingMissingRequiredBoxes(target)) {
@@ -51,26 +50,7 @@ export function useWorkstationReviewActions({
         patch: { reviewDecision: decision, isFinalResolution },
       });
     },
-    [currentCase, updateFinding, setActiveFindingId]
-  );
-
-  const handleAdoptReview = useCallback(
-    (findingId: string, review: FindingReview) => {
-      if (!currentCase) return;
-      updateFinding({
-        imageId: currentCase.imageId,
-        findingId,
-        patch: {
-          findingText: review.findingTextSnapshot,
-          abnormalityTag: review.abnormalityTagSnapshot,
-          boxes: review.boxesSnapshot,
-          reviewDecision:
-            review.decision === 'rejected' ? 'rejected' : 'approved',
-          isFinalResolution: true,
-        },
-      });
-    },
-    [currentCase, updateFinding]
+    [currentCase, currentUser, updateFinding, setActiveFindingId]
   );
 
   const handleVerifyAllAndNext = useCallback(() => {
@@ -93,5 +73,5 @@ export function useWorkstationReviewActions({
     void goNextCase();
   }, [currentCase, goNextCase, currentUser, verifyCase, setActiveFindingId]);
 
-  return { handleReviewFinding, handleAdoptReview, handleVerifyAllAndNext };
+  return { handleReviewFinding, handleVerifyAllAndNext };
 }

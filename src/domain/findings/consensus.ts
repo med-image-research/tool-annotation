@@ -13,7 +13,10 @@ export function isAdjudicatorUser(
   user?: Pick<AuthUser, 'role' | 'reviewerSlot'> | null
 ): boolean {
   return Boolean(
-    user && (user.role === 'adjudicator' || user.reviewerSlot === 3)
+    user &&
+    (user.role === 'adjudicator' ||
+      user.role === 'admin' ||
+      user.reviewerSlot === 3)
   );
 }
 
@@ -43,16 +46,24 @@ export function mergeFindingReview(
   };
 }
 
+export function getFinalReview(
+  reviews: FindingReview[]
+): FindingReview | undefined {
+  return reviews
+    .filter(
+      (review) =>
+        (review.isFinalResolution || review.reviewerSlot === 3) &&
+        isCommittedDecision(review.decision)
+    )
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+}
+
 export function evaluateFindingConsensus(reviews: FindingReview[]): {
   consensusStatus: ConsensusStatus;
   verificationStatus: VerificationStatus;
   finalReviewerId: string | null;
 } {
-  const finalRev = reviews.find(
-    (r) =>
-      (r.isFinalResolution || r.reviewerSlot === 3) &&
-      isCommittedDecision(r.decision)
-  );
+  const finalRev = getFinalReview(reviews);
   if (finalRev) {
     return {
       consensusStatus: 'resolved',
@@ -177,10 +188,10 @@ export function isFindingRejectedByViewer(
   viewer?: Pick<AuthUser, 'id' | 'role' | 'reviewerSlot'> | null
 ): boolean {
   if (!viewer) return false;
+  if (isAdjudicatorUser(viewer))
+    return getFinalReview(finding.reviews ?? [])?.decision === 'rejected';
   return (finding.reviews ?? []).some((review) => {
-    const belongsToViewer = isAdjudicatorUser(viewer)
-      ? review.isFinalResolution || review.reviewerSlot === 3
-      : review.userId === viewer.id;
+    const belongsToViewer = review.userId === viewer.id;
     return belongsToViewer && review.decision === 'rejected';
   });
 }

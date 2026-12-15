@@ -9,6 +9,7 @@ import type { ReferenceFinding } from '@/lib/types/findings';
 import type { SelectedBoxRef } from '@/lib/canvas/types';
 
 interface FindingBoxPillsProps {
+  readOnly?: boolean;
   finding: ReferenceFinding;
   selectedBox: SelectedBoxRef | null;
   hasInferences?: boolean;
@@ -19,6 +20,7 @@ interface FindingBoxPillsProps {
 }
 
 export function FindingBoxPills({
+  readOnly = false,
   finding,
   selectedBox,
   hasInferences = false,
@@ -90,22 +92,24 @@ export function FindingBoxPills({
                     </span>
                   )}
                 </button>
-                <IconButton
-                  variant="ghost"
-                  size="sm"
-                  tone="danger"
-                  type="button"
-                  onClick={() => onDeleteBox(bIdx)}
-                  aria-label={`Xóa khung ${bIdx + 1}`}
-                  title="Xóa khung này"
-                >
-                  <Trash2 className="w-3 h-3" />
-                </IconButton>
+                {!readOnly && (
+                  <IconButton
+                    variant="ghost"
+                    size="sm"
+                    tone="danger"
+                    type="button"
+                    onClick={() => onDeleteBox(bIdx)}
+                    aria-label={`Xóa khung ${bIdx + 1}`}
+                    title="Xóa khung này"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </IconButton>
+                )}
               </div>
             );
           })}
 
-      {!isNormal && (
+      {!isNormal && !readOnly && (
         <button
           type="button"
           onClick={onStartDraw}

@@ -17,6 +17,8 @@ const VALID_FILTERS = new Set<CaseFilter>([
   'manual',
   'conflict',
   'verified',
+  'reviewable',
+  'adjudicated',
 ]);
 
 const VALID_SPLITS = new Set<SplitFilter>(['all', 'train', 'val', 'test']);

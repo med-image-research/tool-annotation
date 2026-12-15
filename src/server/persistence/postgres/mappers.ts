@@ -120,6 +120,7 @@ export function mapReviewJoinRow(row: {
   username: string;
   displayName: string;
   reviewerSlot: number | null;
+  userRole?: string;
 }): FindingReview {
   const boxesSnapshot = (
     Array.isArray(row.review.boxesSnapshot) ? row.review.boxesSnapshot : []
@@ -135,6 +136,11 @@ export function mapReviewJoinRow(row: {
     username: row.username,
     displayName: row.displayName,
     reviewerSlot: row.reviewerSlot,
+    userRole:
+      row.userRole === 'adjudicator' || row.userRole === 'admin'
+        ? row.userRole
+        : 'reviewer',
+    sourceReviewUserId: row.review.sourceReviewUserId ?? null,
     decision:
       row.review.decision === 'rejected'
         ? 'rejected'

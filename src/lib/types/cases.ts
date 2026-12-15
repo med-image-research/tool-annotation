@@ -13,7 +13,9 @@ export type CaseFilter =
   | 'has_boxes'
   | 'manual'
   | 'conflict'
-  | 'verified';
+  | 'verified'
+  | 'reviewable'
+  | 'adjudicated';
 
 export type SplitFilter = 'all' | 'train' | 'val' | 'test';
 

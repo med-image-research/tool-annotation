@@ -129,3 +129,5 @@ Thống kê tổng dùng `'use cache'` của Next.js: revalidate sau 10 giây, e
 PostgreSQL là nơi lưu dùng chung khi triển khai. JSON local phù hợp một Node process; không dùng làm storage trên Vercel. Migration database chạy riêng, không tự động chạy khi deploy.
 
 `src/shared/cleaned-dataset.mjs` và `abnormality.mjs` là nguồn parser/chuẩn hóa nhãn dùng chung cho local storage và CLI. Script seed chỉ chèn bản ghi còn thiếu; không drop bảng hoặc ghi đè nhãn, bbox, nhận xét và thống kê đã lưu. Schema cũ cần migration riêng trước khi nạp.
+
+Adjudicator dùng lại `XrayCanvas`, `FindingsPanel`, `FindingCard` và các control qua chế độ `readOnly`; thao tác xem, vẽ và duyệt không có canvas riêng. `AdjudicationPanel` điều phối chọn reviewer và chấp nhận. Endpoint `/api/findings/[id]/adjudicate` chỉ nhận danh tính reviewer và thời điểm cập nhật của bản đang xem; service nạp snapshot đã lưu, kiểm tra phiên bản/quyền và lưu kết quả chốt cùng nguồn reviewer. Snapshot gốc của reviewer được giữ nguyên. Các service ghi annotation/xác nhận ca từ chối role adjudicator.

@@ -48,6 +48,8 @@ export function reviewerCasesQuery(params: ReviewerCasesParams): SQL {
     case 'manual':
       conditions.push(sql`s.manual_findings > 0`);
       break;
+    case 'reviewable':
+    case 'adjudicated':
     case 'conflict':
       conditions.push(sql`FALSE`);
       break;

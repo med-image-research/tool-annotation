@@ -53,6 +53,15 @@ export function useWorkstationShortcuts({
       if (shortcutsOpen || blocksWorkstationShortcut(e)) return;
 
       const lower = e.key.toLowerCase();
+      if (
+        isAdjudicatorUser(currentUser) &&
+        (lower === 'b' ||
+          lower === '1' ||
+          lower === 'delete' ||
+          lower === 'backspace' ||
+          ((e.ctrlKey || e.metaKey) && ['z', 'y', 'enter'].includes(lower)))
+      )
+        return;
       if ((e.ctrlKey || e.metaKey) && (lower === 'z' || lower === 'y')) {
         e.preventDefault();
         onStepHistory(lower === 'y' || e.shiftKey ? 'redo' : 'undo');

@@ -133,6 +133,10 @@ export const findingReviews = pgTable(
       .default([]),
     note: text('note').notNull().default(''),
     isFinalResolution: boolean('is_final_resolution').notNull().default(false),
+    sourceReviewUserId: text('source_review_user_id').references(
+      () => users.id,
+      { onDelete: 'set null' }
+    ),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .defaultNow(),

@@ -9,13 +9,9 @@ import {
   ChevronUp,
   FileText,
 } from 'lucide-react';
-import {
-  findFindingMissingBoxes,
-  isAdjudicatorUser,
-} from '@/domain/findings/consensus';
+import { findFindingMissingBoxes } from '@/domain/findings/consensus';
 import { deriveViewerCaseSummary } from '@/domain/cases/viewer-summary';
 import type { AuthUser } from '@/lib/types/auth';
-import type { FindingReview } from '@/lib/types/findings';
 import type { ModelInference } from '@/lib/types/inferences';
 import type { XrayCase } from '@/lib/types/cases';
 import type { SelectedBoxRef } from '@/lib/canvas/types';
@@ -23,9 +19,10 @@ import { FindingCard } from './FindingCard';
 import { RawReportSection } from './RawReportSection';
 import { FilterBadge } from '@/components/ui/FilterBadge';
 
-type FindingPanelFilter = 'all' | 'conflict' | 'abnormal' | 'normal';
+type FindingPanelFilter = 'all' | 'abnormal' | 'normal';
 
 interface FindingsPanelProps {
+  readOnly?: boolean;
   width: number;
   xrayCase: XrayCase;
   currentUser: AuthUser | null;
@@ -48,15 +45,14 @@ interface FindingsPanelProps {
     decision: 'approved' | 'rejected' | 'draft',
     isFinalResolution?: boolean
   ) => void;
-  onAdoptReview: (findingId: string, review: FindingReview) => void;
   onUpdateNote: (findingId: string, note: string) => void;
   onApplyInference: (findingId: string, inference: ModelInference) => void;
   onVerifyAllAndNext: () => void;
-  onNextCase: () => void;
   hasNextCase: boolean;
 }
 
 export function FindingsPanel({
+  readOnly = false,
   width,
   xrayCase,
   currentUser,
@@ -71,27 +67,21 @@ export function FindingsPanel({
   onEditFindingText,
   onDeleteFinding,
   onReviewFinding,
-  onAdoptReview,
   onUpdateNote,
   onApplyInference,
   onVerifyAllAndNext,
-  onNextCase,
   hasNextCase,
 }: FindingsPanelProps) {
   const findings = xrayCase.findings;
-  const isAdjudicator = isAdjudicatorUser(currentUser);
   const summary = useMemo(
     () => deriveViewerCaseSummary(xrayCase, currentUser),
     [xrayCase, currentUser]
   );
-  const conflictCount = summary.conflictFindings;
 
   const [expandedNotes, setExpandedNotes] = useState<Record<string, boolean>>(
     {}
   );
-  const [panelFilter, setPanelFilter] = useState<FindingPanelFilter>(() =>
-    isAdjudicator && conflictCount > 0 ? 'conflict' : 'all'
-  );
+  const [panelFilter, setPanelFilter] = useState<FindingPanelFilter>('all');
   const [showRawReport, setShowRawReport] = useState(false);
   const [verifyAllWarning, setVerifyAllWarning] = useState<string | null>(null);
 
@@ -118,16 +108,12 @@ export function FindingsPanel({
   const abnormalCount = findings.length - normalCount;
 
   const filteredFindings = findings.filter((f) => {
-    if (panelFilter === 'conflict') return f.consensusStatus === 'conflict';
     if (panelFilter === 'abnormal') return f.abnormalityStatus !== 'normal';
     if (panelFilter === 'normal') return f.abnormalityStatus === 'normal';
     return true;
   });
 
   const filterTabs: Array<{ id: FindingPanelFilter; label: string }> = [
-    ...(isAdjudicator
-      ? [{ id: 'conflict' as const, label: `Trái ý kiến (${conflictCount})` }]
-      : []),
     { id: 'all', label: `Tất cả (${findings.length})` },
     { id: 'abnormal', label: `Bất thường (${abnormalCount})` },
     { id: 'normal', label: `Bình thường (${normalCount})` },
@@ -175,7 +161,6 @@ export function FindingsPanel({
             <FilterBadge
               key={tab.id}
               active={panelFilter === tab.id}
-              tone={tab.id === 'conflict' ? 'warning' : 'default'}
               compact
               onClick={() => setPanelFilter(tab.id)}
             >
@@ -196,9 +181,7 @@ export function FindingsPanel({
         {filteredFindings.length === 0 ? (
           <div className="py-10 px-4 text-center space-y-2">
             <p className="text-xs text-[var(--text-secondary)]">
-              {panelFilter === 'conflict'
-                ? 'Không còn mục nào bị trái ý kiến trong ca này.'
-                : 'Không có finding nào khớp bộ lọc.'}
+              Không có finding nào khớp bộ lọc.
             </p>
             {panelFilter !== 'all' && (
               <button
@@ -215,6 +198,7 @@ export function FindingsPanel({
             <FindingCard
               key={f.id}
               finding={f}
+              readOnly={readOnly}
               currentUser={currentUser}
               isActive={f.id === activeFindingId}
               noteExpanded={Boolean(expandedNotes[f.id])}
@@ -233,7 +217,6 @@ export function FindingsPanel({
               onReview={(decision, isFinal) =>
                 onReviewFinding(f.id, decision, isFinal)
               }
-              onAdoptReview={(review) => onAdoptReview(f.id, review)}
               onToggleNote={() =>
                 setExpandedNotes((prev) => ({ ...prev, [f.id]: !prev[f.id] }))
               }
@@ -244,26 +227,8 @@ export function FindingsPanel({
         )}
       </div>
 
-      <div className="p-3 border-t border-[var(--border-main)] bg-[var(--bg-subpanel)]">
-        {isAdjudicator ? (
-          <button
-            type="button"
-            onClick={onNextCase}
-            disabled={!hasNextCase}
-            className="w-full h-10 px-4 rounded-xl bg-sky-700 hover:bg-sky-800 active:bg-sky-700 disabled:opacity-45 text-white font-semibold text-xs flex items-center justify-center gap-2 transition-colors shadow-sm"
-          >
-            <span>
-              {conflictCount === 0
-                ? hasNextCase
-                  ? 'Đã xong ca này · Sang ca tiếp'
-                  : 'Đã hoàn tất ca này'
-                : hasNextCase
-                  ? `Còn ${conflictCount} mục trái ý kiến · Sang ca tiếp`
-                  : `Còn ${conflictCount} mục trái ý kiến`}
-            </span>
-            {hasNextCase && <ArrowRight className="w-4 h-4" />}
-          </button>
-        ) : (
+      {!readOnly && (
+        <div className="p-3 border-t border-[var(--border-main)] bg-[var(--bg-subpanel)]">
           <>
             {verifyAllWarning && missingAbnormalFinding && (
               <div className="mb-2 rounded-lg bg-amber-500/12 border border-amber-500/35 px-2.5 py-1.5 flex items-start gap-1.5 text-[11px] text-amber-800 dark:text-amber-300">
@@ -297,8 +262,8 @@ export function FindingsPanel({
               <kbd className="font-mono">Ctrl + Enter</kbd>
             </p>
           </>
-        )}
-      </div>
+        </div>
+      )}
     </aside>
   );
 }

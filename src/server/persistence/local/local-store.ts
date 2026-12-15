@@ -1,4 +1,8 @@
 import 'server-only';
+import {
+  acceptReviewerOpinion,
+  reviewerOpinions,
+} from '@/domain/findings/adjudication';
 import { deriveViewerCaseSummary } from '@/domain/cases/viewer-summary';
 import { mapAbnormalityTag } from '@/domain/findings/abnormality';
 import { normalizeBoxScore } from '@/domain/annotations/bbox';
@@ -102,6 +106,17 @@ export async function listLocalCases(
 
   const filtered = localCases.filter((c) => {
     if (params.split !== 'all' && c.split !== params.split) return false;
+    if (
+      params.filter === 'reviewable' &&
+      !(byImage.get(c.imageId) ?? []).some(
+        (f) =>
+          f.consensusStatus !== 'resolved' &&
+          reviewerOpinions(f).some((r) => r.decision !== 'draft')
+      )
+    )
+      return false;
+    if (params.filter === 'adjudicated' && c.consensusStatus !== 'resolved')
+      return false;
     if (params.filter === 'unstarted' && c.consensusStatus !== 'pending')
       return false;
     if (params.filter === 'in_progress' && c.consensusStatus !== 'in_progress')
@@ -333,4 +348,32 @@ export async function getLocalFindingsForExport(): Promise<
     ...f,
     split: splitByImg.get(f.imageId) ?? 'train',
   }));
+}
+
+export async function adjudicateLocalFinding(
+  id: string,
+  reviewerId: string,
+  user: AuthUser,
+  nowIso: string,
+  reviewUpdatedAt: string
+): Promise<FindingMutationResponse | null> {
+  return mutateLocalStore((store) => {
+    const index = store.findings.findIndex((finding) => finding.id === id);
+    if (index < 0) return null;
+    const finding = acceptReviewerOpinion(
+      store.findings[index],
+      reviewerId,
+      user,
+      nowIso,
+      reviewUpdatedAt
+    );
+    store.findings[index] = finding;
+    const caseSummary = updateCaseSummary(
+      store.cases,
+      finding.imageId,
+      store.findings.filter((item) => item.imageId === finding.imageId),
+      user
+    );
+    return { finding, caseSummary };
+  });
 }

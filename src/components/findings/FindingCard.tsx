@@ -16,7 +16,7 @@ import {
 } from '@/domain/findings/consensus';
 import { filterInferencesByModel } from '@/domain/inferences/inferences';
 import type { AuthUser } from '@/lib/types/auth';
-import type { FindingReview, ReferenceFinding } from '@/lib/types/findings';
+import type { ReferenceFinding } from '@/lib/types/findings';
 import type { ModelInference } from '@/lib/types/inferences';
 import type { SelectedBoxRef } from '@/lib/canvas/types';
 import { AbnormalityBadge } from '../ui/AbnormalityBadge';
@@ -27,6 +27,7 @@ import { FindingInferencesBar } from './FindingInferencesBar';
 import { FindingReviewBar } from './FindingReviewBar';
 
 interface FindingCardProps {
+  readOnly?: boolean;
   finding: ReferenceFinding;
   currentUser: AuthUser | null;
   isActive: boolean;
@@ -45,13 +46,13 @@ interface FindingCardProps {
     decision: 'approved' | 'rejected' | 'draft',
     isFinalResolution?: boolean
   ) => void;
-  onAdoptReview: (review: FindingReview) => void;
   onToggleNote: () => void;
   onUpdateNote: (note: string) => void;
   onApplyInference?: (inference: ModelInference) => void;
 }
 
 export const FindingCard = memo(function FindingCard({
+  readOnly = false,
   finding,
   currentUser,
   isActive,
@@ -67,7 +68,6 @@ export const FindingCard = memo(function FindingCard({
   onEditFindingText,
   onDeleteFinding,
   onReview,
-  onAdoptReview,
   onToggleNote,
   onUpdateNote,
   onApplyInference,
@@ -148,7 +148,7 @@ export const FindingCard = memo(function FindingCard({
               {isResolved && (
                 <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/40 shrink-0">
                   <ShieldCheck className="w-2.5 h-2.5" />
-                  BS 3 chốt
+                  Đã duyệt
                 </span>
               )}
 
@@ -177,7 +177,7 @@ export const FindingCard = memo(function FindingCard({
               )}
             </div>
 
-            {isActive && (
+            {isActive && !readOnly && (
               <div
                 className="flex items-center gap-1 shrink-0"
                 onClick={(e) => e.stopPropagation()}
@@ -227,7 +227,7 @@ export const FindingCard = memo(function FindingCard({
             )}
           </div>
 
-          {editing ? (
+          {editing && !readOnly ? (
             <FindingEditor
               initialText={finding.findingText}
               originalText={finding.originalFindingText}
@@ -247,6 +247,7 @@ export const FindingCard = memo(function FindingCard({
           {isActive && (
             <>
               <FindingBoxPills
+                readOnly={readOnly}
                 finding={finding}
                 selectedBox={selectedBox}
                 hasInferences={hasInferenceControls}
@@ -258,6 +259,7 @@ export const FindingCard = memo(function FindingCard({
 
               {onApplyInference && (
                 <FindingInferencesBar
+                  readOnly={readOnly}
                   inferences={displayedInferences}
                   allowApply={finding.abnormalityStatus !== 'normal'}
                   appliedBoxes={finding.boxes}
@@ -270,16 +272,22 @@ export const FindingCard = memo(function FindingCard({
                 />
               )}
 
-              <FindingReviewBar
-                finding={finding}
-                currentUser={currentUser}
-                noteExpanded={noteExpanded}
-                showReopenAction={!hasInferenceControls}
-                onReview={onReview}
-                onAdoptReview={onAdoptReview}
-                onToggleNote={onToggleNote}
-                onUpdateNote={onUpdateNote}
-              />
+              {!readOnly && (
+                <FindingReviewBar
+                  finding={finding}
+                  currentUser={currentUser}
+                  noteExpanded={noteExpanded}
+                  showReopenAction={!hasInferenceControls}
+                  onReview={onReview}
+                  onToggleNote={onToggleNote}
+                  onUpdateNote={onUpdateNote}
+                />
+              )}
+              {readOnly && finding.doctorNote && (
+                <p className="border-t border-[var(--border-main)] pt-2 text-xs text-[var(--text-secondary)] whitespace-pre-wrap">
+                  {finding.doctorNote}
+                </p>
+              )}
             </>
           )}
           {!isActive && (
@@ -288,7 +296,7 @@ export const FindingCard = memo(function FindingCard({
               onClick={onSelect}
               className="min-h-8 text-xs text-[var(--accent-text)]"
             >
-              Chọn để đánh giá →
+              {readOnly ? 'Xem finding →' : 'Chọn để đánh giá →'}
             </button>
           )}
         </div>

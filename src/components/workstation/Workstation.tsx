@@ -5,7 +5,17 @@ import { useRouter } from 'next/navigation';
 import { useIsMutating, useQueryClient } from '@tanstack/react-query';
 import { logoutDoctor } from '@/client/auth.api';
 import { INFERENCE_MODELS } from '@/domain/inferences/overlay-visibility';
-import { isAdjudicatorUser } from '@/domain/findings/consensus';
+import {
+  WorkstationModeTabs,
+  type WorkstationMode,
+} from './WorkstationModeTabs';
+import { AdjudicationPanel } from '@/components/findings/AdjudicationPanel';
+import { reviewerOpinions } from '@/domain/findings/adjudication';
+import {
+  getFinalReview,
+  isAdjudicatorUser,
+  projectFindingForViewer,
+} from '@/domain/findings/consensus';
 import { useCaseNavigation } from '@/hooks/workstation/useCaseNavigation';
 import {
   useCaseDetailQuery,
@@ -13,6 +23,7 @@ import {
   usePrefetchAdjacentCases,
 } from '@/hooks/queries/useCasesQueries';
 import {
+  useAdjudicateFindingMutation,
   useDeleteFindingMutation,
   useUpdateFindingMutation,
   useVerifyCaseMutation,
@@ -50,6 +61,12 @@ export function Workstation({
   initialUser,
   initialFilter = 'all',
 }: WorkstationProps) {
+  const readOnly = isAdjudicatorUser(initialUser);
+  const [mode, setMode] = useState<WorkstationMode>('view');
+  const [previewSelection, setPreviewSelection] = useState<{
+    findingId: string;
+    userId: string;
+  } | null>(null);
   const router = useRouter();
   const queryClient = useQueryClient();
   const saving = useIsMutating() > 0;
@@ -117,6 +134,38 @@ export function Workstation({
   );
   const caseDetailQuery = useCaseDetailQuery(selectedImageId, initialCase);
   const currentCase = caseDetailQuery.data ?? null;
+  const activeFinding =
+    currentCase?.findings.find((f) => f.id === activeFindingId) ??
+    currentCase?.findings[0];
+  const opinions = activeFinding ? reviewerOpinions(activeFinding) : [];
+  const previewReview =
+    mode === 'adjudicate'
+      ? (opinions.find(
+          (r) =>
+            previewSelection?.findingId === activeFinding?.id &&
+            r.userId === previewSelection?.userId
+        ) ??
+        opinions.find(
+          (r) =>
+            r.userId ===
+            getFinalReview(activeFinding?.reviews ?? [])?.sourceReviewUserId
+        ) ??
+        opinions.find((r) => r.decision !== 'draft') ??
+        opinions[0])
+      : undefined;
+  const canvasFindings =
+    currentCase?.findings.map((finding) =>
+      mode === 'adjudicate'
+        ? projectFindingForViewer(finding, {
+            id:
+              finding.id === activeFinding?.id
+                ? (previewReview?.userId ?? '')
+                : '',
+            role: 'reviewer',
+            reviewerSlot: null,
+          })
+        : finding
+    ) ?? [];
 
   const caseSummaries = useMemo(
     () => casesQuery.data?.cases ?? initialPage.cases,
@@ -170,10 +219,34 @@ export function Workstation({
 
   usePrefetchAdjacentCases(caseSummaries, currentIndexInPage);
 
+  useEffect(() => {
+    if (!readOnly || casesQuery.isPlaceholderData || !casesQuery.data) return;
+    if (
+      !selectedImageId ||
+      (mode === 'adjudicate' &&
+        !caseSummaries.some((item) => item.imageId === selectedImageId))
+    ) {
+      queueMicrotask(() => {
+        if (caseSummaries[0]) selectCase(caseSummaries[0].imageId);
+        else setSelectedImageId(null);
+      });
+    }
+  }, [
+    readOnly,
+    mode,
+    casesQuery.isPlaceholderData,
+    casesQuery.data,
+    caseSummaries,
+    selectedImageId,
+    selectCase,
+  ]);
+
+  const adjudicateMutation = useAdjudicateFindingMutation();
   const updateFindingMutation = useUpdateFindingMutation(initialUser);
   const deleteFindingMutation = useDeleteFindingMutation(initialUser);
   const verifyCaseMutation = useVerifyCaseMutation(initialUser);
   const saveError =
+    adjudicateMutation.isError ||
     updateFindingMutation.isError ||
     deleteFindingMutation.isError ||
     verifyCaseMutation.isError;
@@ -208,7 +281,7 @@ export function Workstation({
     }
   }, [activeFindingId, currentCase, initialUser]);
 
-  const { handleReviewFinding, handleAdoptReview, handleVerifyAllAndNext } =
+  const { handleReviewFinding, handleVerifyAllAndNext } =
     useWorkstationReviewActions({
       currentCase,
       currentUser: initialUser,
@@ -265,9 +338,9 @@ export function Workstation({
     const activeFinding =
       currentCase?.findings.find((f) => f.id === activeFindingId) ?? null;
     return Boolean(
-      activeFinding && activeFinding.abnormalityStatus !== 'normal'
+      !readOnly && activeFinding && activeFinding.abnormalityStatus !== 'normal'
     );
-  }, [activeFindingId, currentCase]);
+  }, [activeFindingId, currentCase, readOnly]);
 
   const handleSetTool = useCallback(
     (nextTool: CanvasTool) => {
@@ -325,6 +398,7 @@ export function Workstation({
   return (
     <div className="h-dvh w-full flex flex-col bg-[var(--bg-app)] overflow-hidden">
       <WorkstationHeader
+        readOnly={readOnly}
         leftOpen={leftOpen}
         rightOpen={rightOpen}
         theme={theme}
@@ -353,11 +427,39 @@ export function Workstation({
         }}
       />
 
+      {readOnly && (
+        <WorkstationModeTabs
+          mode={mode}
+          onChange={(nextMode) => {
+            setMode(nextMode);
+            setTool('select');
+            setSelectedBox(null);
+            setFilter(nextMode === 'adjudicate' ? 'reviewable' : 'all');
+            setPage(1);
+            setSearchInput('');
+            adjudicateMutation.reset();
+          }}
+        />
+      )}
+      {readOnly && (
+        <div
+          id={`panel-${mode === 'view' ? 'adjudicate' : 'view'}`}
+          role="tabpanel"
+          hidden
+        />
+      )}
       <h1 className="sr-only">Đánh giá phim X-quang</h1>
-      <main className="flex-1 flex min-h-0 overflow-hidden">
+      <main
+        id={readOnly ? `panel-${mode}` : undefined}
+        role={readOnly ? 'tabpanel' : undefined}
+        aria-labelledby={readOnly ? `tab-${mode}` : undefined}
+        tabIndex={readOnly ? 0 : undefined}
+        className="flex-1 flex min-h-0 overflow-hidden"
+      >
         {leftOpen && (
           <>
             <CaseSidebar
+              reviewQueue={readOnly && mode === 'adjudicate'}
               width={leftWidth}
               currentUser={initialUser}
               cases={caseSummaries}
@@ -392,14 +494,22 @@ export function Workstation({
           </>
         )}
 
-        {currentCase ? (
+        {currentCase &&
+        !(
+          readOnly &&
+          mode === 'adjudicate' &&
+          !casesQuery.isPlaceholderData &&
+          caseSummaries.length === 0
+        ) ? (
           <>
             <div className="flex-1 min-w-0 flex relative">
               <XrayCanvas
+                readOnly={readOnly}
+                annotationLabel={previewReview?.displayName ?? 'Bác sĩ'}
                 key={currentCase.imageId}
                 imageId={currentCase.imageId}
                 currentUser={initialUser}
-                findings={currentCase.findings}
+                findings={canvasFindings}
                 activeFindingId={activeFindingId}
                 selectedBox={selectedBox}
                 selectedModels={selectedModels}
@@ -447,53 +557,92 @@ export function Workstation({
                   onChange={(width) => resizePanel('right', width)}
                   onPointerDown={(e) => startResize('right', e)}
                 />
-                <FindingsPanel
-                  key={currentCase.imageId}
-                  width={rightWidth}
-                  xrayCase={currentCase}
-                  currentUser={initialUser}
-                  activeFindingId={activeFindingId}
-                  selectedBox={selectedBox}
-                  modelFilter={modelFilter}
-                  deletingFindingId={
-                    deleteFindingMutation.isPending
-                      ? (deleteFindingMutation.variables?.findingId ?? null)
-                      : null
-                  }
-                  onSelectFinding={handleSelectFinding}
-                  onSelectBox={(ref) => {
-                    setSelectedBox(ref);
-                    setTool('select');
-                  }}
-                  onStartDrawForFinding={(findingId) => {
-                    setActiveFindingId(findingId);
-                    setSelectedBox(null);
-                    setShowAllBoxes(true);
-                    setTool('draw');
-                  }}
-                  onDeleteBox={handleDeleteBox}
-                  onEditFindingText={(findingId, findingText, abnormalityTag) =>
-                    updateFindingMutation.mutate({
-                      imageId: currentCase.imageId,
+                {readOnly && mode === 'adjudicate' ? (
+                  <AdjudicationPanel
+                    width={rightWidth}
+                    findings={currentCase.findings}
+                    activeFindingId={activeFindingId}
+                    previewUserId={previewReview?.userId ?? null}
+                    saving={adjudicateMutation.isPending}
+                    error={
+                      adjudicateMutation.isError &&
+                      adjudicateMutation.variables?.findingId ===
+                        activeFinding?.id
+                        ? adjudicateMutation.error instanceof Error
+                          ? adjudicateMutation.error.message
+                          : 'Không lưu được kết quả duyệt.'
+                        : null
+                    }
+                    onSelectFinding={handleSelectFinding}
+                    onPreview={(review) => {
+                      setPreviewSelection({
+                        findingId: review.findingId,
+                        userId: review.userId,
+                      });
+                      setSelectedBox(null);
+                      setShowAllBoxes(true);
+                    }}
+                    onAccept={(review) =>
+                      adjudicateMutation.mutate({
+                        imageId: currentCase.imageId,
+                        findingId: review.findingId,
+                        reviewerId: review.userId,
+                        reviewUpdatedAt: review.updatedAt,
+                      })
+                    }
+                  />
+                ) : (
+                  <FindingsPanel
+                    readOnly={readOnly}
+                    key={currentCase.imageId}
+                    width={rightWidth}
+                    xrayCase={currentCase}
+                    currentUser={initialUser}
+                    activeFindingId={activeFindingId}
+                    selectedBox={selectedBox}
+                    modelFilter={modelFilter}
+                    deletingFindingId={
+                      deleteFindingMutation.isPending
+                        ? (deleteFindingMutation.variables?.findingId ?? null)
+                        : null
+                    }
+                    onSelectFinding={handleSelectFinding}
+                    onSelectBox={(ref) => {
+                      setSelectedBox(ref);
+                      setTool('select');
+                    }}
+                    onStartDrawForFinding={(findingId) => {
+                      setActiveFindingId(findingId);
+                      setSelectedBox(null);
+                      setShowAllBoxes(true);
+                      setTool('draw');
+                    }}
+                    onDeleteBox={handleDeleteBox}
+                    onEditFindingText={(
                       findingId,
-                      patch: { findingText, abnormalityTag },
-                    })
-                  }
-                  onDeleteFinding={handleDeleteFinding}
-                  onReviewFinding={handleReviewFinding}
-                  onAdoptReview={handleAdoptReview}
-                  onUpdateNote={(findingId, doctorNote) =>
-                    updateFindingMutation.mutate({
-                      imageId: currentCase.imageId,
-                      findingId,
-                      patch: { doctorNote },
-                    })
-                  }
-                  onApplyInference={handleApplyInference}
-                  onVerifyAllAndNext={handleVerifyAllAndNext}
-                  onNextCase={() => void goNextCase()}
-                  hasNextCase={hasNextCase}
-                />
+                      findingText,
+                      abnormalityTag
+                    ) =>
+                      updateFindingMutation.mutate({
+                        imageId: currentCase.imageId,
+                        findingId,
+                        patch: { findingText, abnormalityTag },
+                      })
+                    }
+                    onDeleteFinding={handleDeleteFinding}
+                    onReviewFinding={handleReviewFinding}
+                    onUpdateNote={(findingId, doctorNote) =>
+                      updateFindingMutation.mutate({
+                        imageId: currentCase.imageId,
+                        findingId,
+                        patch: { doctorNote },
+                      })
+                    }
+                    onApplyInference={handleApplyInference}
+                    onVerifyAllAndNext={handleVerifyAllAndNext}
+                    hasNextCase={hasNextCase}
+                  />
+                )}
               </>
             )}
           </>
@@ -517,12 +666,15 @@ export function Workstation({
           </div>
         ) : (
           <div className="flex-1 flex items-center justify-center text-sm text-[var(--text-secondary)]">
-            Không tìm thấy ca chụp. Thử đổi bộ lọc hoặc tìm kiếm.
+            {readOnly && mode === 'adjudicate'
+              ? 'Không có đánh giá phù hợp. Chọn bộ lọc khác hoặc quay lại tab Xem dữ liệu.'
+              : 'Không tìm thấy ca chụp. Thử đổi bộ lọc hoặc tìm kiếm.'}
           </div>
         )}
       </main>
 
       <ShortcutsModal
+        readOnly={readOnly}
         open={shortcutsOpen}
         onClose={() => setShortcutsOpen(false)}
       />

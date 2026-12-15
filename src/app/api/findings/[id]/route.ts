@@ -1,3 +1,4 @@
+import { ReviewPermissionError } from '@/domain/findings/adjudication';
 import { invalidateDatasetStats } from '@/server/cases/dataset-stats.cache';
 import type { NextRequest } from 'next/server';
 import { parseFindingPatch } from '@/domain/findings/finding-patch';
@@ -34,6 +35,8 @@ export async function PATCH(
     invalidateDatasetStats();
     return Response.json(result);
   } catch (err) {
+    if (err instanceof ReviewPermissionError)
+      return Response.json({ error: err.message }, { status: 403 });
     console.error('Failed to update finding:', err);
     return Response.json(
       { error: 'Failed to update finding' },
@@ -62,6 +65,8 @@ export async function DELETE(
     invalidateDatasetStats();
     return Response.json(result);
   } catch (err) {
+    if (err instanceof ReviewPermissionError)
+      return Response.json({ error: err.message }, { status: 403 });
     console.error('Failed to delete finding:', err);
     return Response.json(
       { error: 'Failed to delete finding' },

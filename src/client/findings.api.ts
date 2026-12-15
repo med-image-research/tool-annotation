@@ -21,3 +21,18 @@ export function deleteFindingApi(
     method: 'DELETE',
   });
 }
+
+export function adjudicateFindingApi(
+  findingId: string,
+  reviewerId: string,
+  reviewUpdatedAt: string
+): Promise<FindingMutationResponse> {
+  return requestJson(
+    `/api/findings/${encodeURIComponent(findingId)}/adjudicate`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reviewerId, reviewUpdatedAt }),
+    }
+  );
+}

@@ -41,8 +41,11 @@ export async function findDoctorById(id: string): Promise<AuthUser | null> {
     id: row.id,
     username: row.username,
     displayName: row.displayName,
-    role: 'reviewer',
-    reviewerSlot: null,
+    role:
+      row.role === 'adjudicator' || row.role === 'admin'
+        ? row.role
+        : 'reviewer',
+    reviewerSlot: row.reviewerSlot,
   };
 }
 

@@ -1,6 +1,10 @@
 'use client';
 
-import { deleteFindingApi, updateFindingApi } from '@/client/findings.api';
+import {
+  adjudicateFindingApi,
+  deleteFindingApi,
+  updateFindingApi,
+} from '@/client/findings.api';
 import { verifyCaseApi } from '@/client/cases.api';
 import {
   useMutation,
@@ -223,6 +227,42 @@ export function useDeleteFindingMutation(currentUser: AuthUser) {
       if (data.caseSummary) {
         syncPagesCacheWithSummary(queryClient, data.caseSummary);
       }
+    },
+  });
+}
+
+export function useAdjudicateFindingMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    ...caseWriteOptions(queryClient),
+    mutationFn: ({
+      findingId,
+      reviewerId,
+      reviewUpdatedAt,
+    }: {
+      imageId: string;
+      findingId: string;
+      reviewerId: string;
+      reviewUpdatedAt: string;
+    }) => adjudicateFindingApi(findingId, reviewerId, reviewUpdatedAt),
+    onMutate: ({ imageId }) => snapshotCaseCaches(queryClient, imageId),
+    onSuccess: (data, { imageId, findingId }) => {
+      if (hasQueuedCaseWrites(queryClient, imageId)) return;
+      queryClient.setQueryData<XrayCase>(
+        workstationKeys.caseDetail(imageId),
+        (previous) =>
+          previous
+            ? {
+                ...previous,
+                ...(data.caseSummary ?? {}),
+                findings: previous.findings.map((f) =>
+                  f.id === findingId ? data.finding : f
+                ),
+              }
+            : previous
+      );
+      if (data.caseSummary)
+        syncPagesCacheWithSummary(queryClient, data.caseSummary);
     },
   });
 }

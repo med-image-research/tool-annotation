@@ -17,6 +17,7 @@ import { ImageAdjustments } from './ImageAdjustments';
 import { useToolbarNavigation } from '@/hooks/ui/useToolbarNavigation';
 
 interface CanvasToolbarProps {
+  readOnly?: boolean;
   models: string[];
   selectedModels: ReadonlySet<string>;
   onToggleModel: (model: string) => void;
@@ -42,6 +43,7 @@ interface CanvasToolbarProps {
 }
 
 export function CanvasToolbar({
+  readOnly = false,
   models,
   selectedModels,
   onToggleModel,
@@ -81,8 +83,12 @@ export function CanvasToolbar({
             type="button"
             aria-pressed={tool === 'select'}
             onClick={() => onToolChange('select')}
-            aria-label="Chọn và chỉnh sửa khung"
-            title="Chọn & Chỉnh sửa BBox (Phím V)"
+            aria-label={readOnly ? 'Chọn khung' : 'Chọn và chỉnh sửa khung'}
+            title={
+              readOnly
+                ? 'Chọn khung (Phím V)'
+                : 'Chọn & Chỉnh sửa BBox (Phím V)'
+            }
             className={`min-h-7 px-2 py-1 rounded-md text-xs font-medium flex items-center gap-1 transition-colors border ${
               tool === 'select'
                 ? 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-[var(--accent-border)]'
@@ -184,27 +190,29 @@ export function CanvasToolbar({
             onReset={onResetEnhancements}
           />
         </div>
-        <button
-          type="button"
-          disabled={!canDraw}
-          aria-label="Vẽ khung"
-          aria-pressed={tool === 'draw'}
-          onClick={() => onToolChange(tool === 'draw' ? 'select' : 'draw')}
-          title={
-            canDraw
-              ? 'Vẽ BBox mới cho Finding đang chọn (Phím B)'
-              : 'Finding Bình thường không cần vẽ BBox, đổi nhãn sang Bất thường để vẽ'
-          }
-          className={`h-9 px-3 shrink-0 whitespace-nowrap rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors border disabled:opacity-35 disabled:cursor-not-allowed ${
-            tool === 'draw' && canDraw
-              ? 'bg-amber-500 text-slate-950 border-amber-400 ring-2 ring-amber-300/40'
-              : 'bg-sky-700 text-white border-sky-600 hover:bg-sky-800'
-          }`}
-        >
-          <SquarePlus className="w-4 h-4" />
-          <span>{tool === 'draw' ? 'Dừng vẽ' : 'Vẽ khung'}</span>
-          <kbd className="text-[10px] font-mono opacity-60">B</kbd>
-        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            disabled={!canDraw}
+            aria-label="Vẽ khung"
+            aria-pressed={tool === 'draw'}
+            onClick={() => onToolChange(tool === 'draw' ? 'select' : 'draw')}
+            title={
+              canDraw
+                ? 'Vẽ BBox mới cho Finding đang chọn (Phím B)'
+                : 'Finding Bình thường không cần vẽ BBox, đổi nhãn sang Bất thường để vẽ'
+            }
+            className={`h-9 px-3 shrink-0 whitespace-nowrap rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors border disabled:opacity-35 disabled:cursor-not-allowed ${
+              tool === 'draw' && canDraw
+                ? 'bg-amber-500 text-slate-950 border-amber-400 ring-2 ring-amber-300/40'
+                : 'bg-sky-700 text-white border-sky-600 hover:bg-sky-800'
+            }`}
+          >
+            <SquarePlus className="w-4 h-4" />
+            <span>{tool === 'draw' ? 'Dừng vẽ' : 'Vẽ khung'}</span>
+            <kbd className="text-[10px] font-mono opacity-60">B</kbd>
+          </button>
+        )}
       </div>
       <div className="px-2 py-0.5 border-t border-[var(--border-main)]">
         <ModelVisibilityControls

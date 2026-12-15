@@ -18,6 +18,7 @@ export async function listFindingReviews(
       username: users.username,
       displayName: users.displayName,
       reviewerSlot: users.reviewerSlot,
+      userRole: users.role,
     })
     .from(findingReviews)
     .innerJoin(users, eq(users.id, findingReviews.userId))
@@ -51,6 +52,7 @@ export function upsertFindingReviews(
         boxesSnapshot: review.boxesSnapshot,
         note: review.note,
         isFinalResolution: review.isFinalResolution,
+        sourceReviewUserId: review.sourceReviewUserId ?? null,
         updatedAt,
       }))
     )
@@ -63,6 +65,7 @@ export function upsertFindingReviews(
         boxesSnapshot: sql`excluded.boxes_snapshot`,
         note: sql`excluded.note`,
         isFinalResolution: sql`excluded.is_final_resolution`,
+        sourceReviewUserId: sql`excluded.source_review_user_id`,
         updatedAt,
       },
     });

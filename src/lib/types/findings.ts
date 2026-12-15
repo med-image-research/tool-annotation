@@ -3,18 +3,10 @@ import type { BoundingBox } from './geometry';
 export type VerificationStatus = 'pending' | 'verified';
 
 export type AbnormalityStatus =
-  | 'abnormal'
-  | 'normal'
-  | 'suspicious'
-  | 'uncertain'
-  | 'other';
+  'abnormal' | 'normal' | 'suspicious' | 'uncertain' | 'other';
 
 export type ConsensusStatus =
-  | 'pending'
-  | 'partial'
-  | 'agreed'
-  | 'conflict'
-  | 'resolved';
+  'pending' | 'partial' | 'agreed' | 'conflict' | 'resolved';
 
 export interface FindingReview {
   id: number;
@@ -30,6 +22,8 @@ export interface FindingReview {
   boxesSnapshot: BoundingBox[];
   note: string;
   isFinalResolution: boolean;
+  sourceReviewUserId?: string | null;
+  userRole?: 'reviewer' | 'adjudicator' | 'admin';
   updatedAt: string;
 }
 

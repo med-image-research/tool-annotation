@@ -1,4 +1,5 @@
 import 'server-only';
+import { assertReviewerWrite } from '@/domain/findings/adjudication';
 import { listFindingReviews } from '@/server/findings/persistence/reviews.repository';
 import { createCaseReviewSnapshot } from '@/domain/findings/review-snapshots';
 import { hasDatabase } from '@/server/persistence/storage';
@@ -31,6 +32,7 @@ export async function verifyCaseFindings(
   verificationStatus: VerificationStatus,
   user?: AuthUser | null
 ): Promise<{ findings: ReferenceFinding[]; caseSummary: CaseSummary | null }> {
+  assertReviewerWrite(user);
   const now = new Date();
   const nowIso = now.toISOString();
 

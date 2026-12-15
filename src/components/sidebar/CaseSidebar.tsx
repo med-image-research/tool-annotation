@@ -20,6 +20,7 @@ const PROGRESS_FILTERS: { id: CaseFilter; label: string }[] = [
 ];
 
 interface CaseSidebarProps {
+  reviewQueue?: boolean;
   width: number;
   currentUser: AuthUser | null;
   cases: CaseSummary[];
@@ -39,6 +40,7 @@ interface CaseSidebarProps {
 }
 
 export function CaseSidebar({
+  reviewQueue = false,
   width,
   currentUser,
   cases,
@@ -128,9 +130,16 @@ export function CaseSidebar({
         <div
           role="group"
           aria-label="Lọc theo tiến độ"
-          className="grid grid-cols-4 gap-1"
+          className={`grid ${reviewQueue ? 'grid-cols-3' : 'grid-cols-4'} gap-1`}
         >
-          {PROGRESS_FILTERS.map((item) => (
+          {(reviewQueue
+            ? [
+                { id: 'reviewable' as const, label: 'Cần duyệt' },
+                { id: 'adjudicated' as const, label: 'Đã duyệt' },
+                { id: 'all' as const, label: 'Tất cả' },
+              ]
+            : PROGRESS_FILTERS
+          ).map((item) => (
             <FilterBadge
               key={item.id}
               active={filter === item.id}

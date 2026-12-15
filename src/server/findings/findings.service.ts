@@ -1,4 +1,5 @@
 import 'server-only';
+import { assertReviewerWrite } from '@/domain/findings/adjudication';
 import { applyFindingPatch } from '@/domain/findings/finding-updates';
 import { createReviewSnapshot } from '@/domain/findings/review-snapshots';
 import { hasDatabase } from '@/server/persistence/storage';
@@ -42,6 +43,7 @@ export async function updateFinding(
   patch: FindingPatchInput,
   user?: AuthUser | null
 ): Promise<FindingMutationResponse | null> {
+  assertReviewerWrite(user);
   const sanitizedBoxes = patch.boxes
     ? patch.boxes
         .map((b) => normalizeBox(b))
@@ -212,6 +214,7 @@ export async function deleteFinding(
   id: string,
   viewer?: AuthUser | null
 ): Promise<{ imageId: string; caseSummary: CaseSummary | null } | null> {
+  assertReviewerWrite(viewer);
   if (!hasDatabase()) {
     return deleteLocalFinding(id, viewer);
   }

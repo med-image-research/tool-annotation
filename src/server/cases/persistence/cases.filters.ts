@@ -82,7 +82,20 @@ export function buildCasesWhereClause(
     conditions.push(eq(cases.split, split));
   }
 
-  if (filter === 'unstarted') {
+  if (filter === 'reviewable') {
+    conditions.push(sql`EXISTS (
+      SELECT 1 FROM reference_findings rf
+      JOIN finding_reviews fr ON fr.finding_id = rf.id
+      JOIN users u ON u.id = fr.user_id
+      WHERE rf.image_id = cases.image_id
+        AND rf.consensus_status <> 'resolved'
+        AND fr.decision IN ('approved', 'rejected')
+        AND NOT fr.is_final_resolution
+        AND u.role = 'reviewer' AND COALESCE(u.reviewer_slot, 0) <> 3
+    )`);
+  } else if (filter === 'adjudicated') {
+    conditions.push(eq(cases.consensusStatus, 'resolved'));
+  } else if (filter === 'unstarted') {
     conditions.push(eq(cases.consensusStatus, 'pending'));
   } else if (filter === 'in_progress') {
     conditions.push(eq(cases.consensusStatus, 'in_progress'));

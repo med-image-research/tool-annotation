@@ -60,6 +60,7 @@ CREATE TABLE IF NOT EXISTS finding_reviews (
   boxes_snapshot JSONB NOT NULL DEFAULT '[]'::jsonb,
   note TEXT NOT NULL DEFAULT '',
   is_final_resolution BOOLEAN NOT NULL DEFAULT FALSE,
+  source_review_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (finding_id, user_id)
 );

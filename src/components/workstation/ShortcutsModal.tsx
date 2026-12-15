@@ -6,6 +6,7 @@ import { IconButton } from '@/components/ui/IconButton';
 
 interface ShortcutsModalProps {
   open: boolean;
+  readOnly?: boolean;
   onClose: () => void;
 }
 
@@ -30,7 +31,11 @@ const SHORTCUTS = [
   { keys: 'Delete / Backspace', desc: 'Xóa BBox đang được chọn' },
 ];
 
-export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
+export function ShortcutsModal({
+  open,
+  onClose,
+  readOnly = false,
+}: ShortcutsModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -72,13 +77,27 @@ export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
         </form>
       </div>
       <dl className="p-4 max-h-[70dvh] overflow-y-auto divide-y divide-[var(--border-main)]">
-        {SHORTCUTS.map((shortcut) => (
+        {SHORTCUTS.filter(
+          (s) =>
+            !readOnly ||
+            ![
+              'B',
+              '1',
+              'Ctrl + Enter',
+              'Ctrl + Z / Ctrl + Y',
+              'Delete / Backspace',
+            ].includes(s.keys)
+        ).map((shortcut) => (
           <div
             key={shortcut.keys}
             className="py-2 flex items-center justify-between gap-4"
           >
             <dt className="text-xs text-[var(--text-secondary)]">
-              {shortcut.desc}
+              {readOnly && shortcut.keys === 'V'
+                ? 'Chọn khung'
+                : readOnly && shortcut.keys === 'Esc'
+                  ? 'Bỏ chọn khung'
+                  : shortcut.desc}
             </dt>
             <dd>
               <kbd className="px-2 py-1 rounded bg-[var(--bg-control)] border border-[var(--border-main)] font-mono text-[11px] text-[var(--accent-text)] whitespace-nowrap">

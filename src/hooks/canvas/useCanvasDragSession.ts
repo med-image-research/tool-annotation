@@ -21,6 +21,7 @@ import type { ReferenceFinding } from '@/lib/types/findings';
 import type { CanvasTool, SelectedBoxRef } from '@/lib/canvas/types';
 
 interface UseCanvasDragSessionOptions {
+  readOnly?: boolean;
   findings: ReferenceFinding[];
   activeFindingId: string | null;
   canDrawActive: boolean;
@@ -47,6 +48,7 @@ interface UseCanvasDragSessionOptions {
 }
 
 export function useCanvasDragSession({
+  readOnly = false,
   findings,
   activeFindingId,
   canDrawActive,
@@ -89,7 +91,7 @@ export function useCanvasDragSession({
     }
     if (e.button !== 0) return;
 
-    if (effectiveTool === 'draw' && canDrawActive) {
+    if (!readOnly && effectiveTool === 'draw' && canDrawActive) {
       const targetFindingId = activeFindingId ?? findings[0]?.id;
       const pt = targetFindingId
         ? eventToNorm(e.currentTarget, e.clientX, e.clientY)
@@ -195,7 +197,7 @@ export function useCanvasDragSession({
     boxIndex: number,
     box: BoundingBox
   ) => {
-    if (effectiveTool !== 'select' || e.button !== 0) return;
+    if (readOnly || effectiveTool !== 'select' || e.button !== 0) return;
     e.stopPropagation();
     onSelectFinding(findingId);
     onSelectBox({ findingId, boxIndex });
@@ -223,7 +225,7 @@ export function useCanvasDragSession({
     handle: ResizeHandle,
     box: BoundingBox
   ) => {
-    if (effectiveTool !== 'select' || e.button !== 0) return;
+    if (readOnly || effectiveTool !== 'select' || e.button !== 0) return;
     e.stopPropagation();
     e.currentTarget
       .closest('[data-pacs-viewport]')

@@ -23,6 +23,8 @@ import { CanvasToolbar } from '@/components/canvas/CanvasToolbar';
 import { CanvasBoxesOverlay } from './CanvasBoxesOverlay';
 
 interface XrayCanvasProps {
+  readOnly?: boolean;
+  annotationLabel?: string;
   imageId: string;
   currentUser?: AuthUser | null;
   findings: ReferenceFinding[];
@@ -61,6 +63,8 @@ interface XrayCanvasProps {
 }
 
 export function XrayCanvas({
+  readOnly = false,
+  annotationLabel = 'Bác sĩ',
   imageId,
   currentUser,
   findings,
@@ -110,7 +114,7 @@ export function XrayCanvas({
   const activeFinding =
     findings.find((f) => f.id === activeFindingId) ?? findings[0] ?? null;
   const canDrawActive = Boolean(
-    activeFinding && activeFinding.abnormalityStatus !== 'normal'
+    !readOnly && activeFinding && activeFinding.abnormalityStatus !== 'normal'
   );
   const effectiveTool: CanvasTool = spacePressed
     ? 'pan'
@@ -179,6 +183,7 @@ export function XrayCanvas({
     handleStartMoveBox,
     handleStartResizeBox,
   } = useCanvasDragSession({
+    readOnly,
     findings,
     activeFindingId: activeFinding?.id ?? activeFindingId,
     canDrawActive,
@@ -242,6 +247,7 @@ export function XrayCanvas({
   return (
     <section className="flex-1 min-w-0 min-h-0 flex flex-col bg-[var(--bg-viewport)] relative overflow-hidden">
       <CanvasToolbar
+        readOnly={readOnly}
         models={availableModels}
         selectedModels={selectedModels}
         onToggleModel={onToggleModel}
@@ -344,6 +350,12 @@ export function XrayCanvas({
 
             {loadedImageId === imageId && (
               <CanvasBoxesOverlay
+                readOnly={readOnly}
+                annotationLabel={annotationLabel}
+                onSelectBox={(ref) => {
+                  onSelectFinding(ref.findingId);
+                  handleSelectBox(ref);
+                }}
                 visibleFindings={visibleFindings}
                 activeFinding={activeFinding}
                 activeColor={activeColor}
@@ -400,13 +412,15 @@ export function XrayCanvas({
         className="min-h-8 px-3 py-1.5 border-t border-[var(--border-main)] bg-[var(--bg-subpanel)] text-xs text-[var(--text-secondary)] shrink-0"
         aria-live="polite"
       >
-        {effectiveTool === 'draw'
-          ? 'Kéo chuột từ góc này đến góc đối diện để vẽ. Esc để dừng.'
-          : selectedAiModelName
-            ? `Gợi ý ${selectedAiModelName}. Bấm Dùng khung để chọn và chỉnh sửa.`
-            : selectedBox
-              ? 'Kéo khung để di chuyển, kéo điểm viền để đổi kích thước. Delete để xóa.'
-              : 'Cuộn để phóng to. Giữ Space và kéo để di chuyển ảnh. ↑ ↓ để chuyển finding.'}
+        {readOnly
+          ? 'Cuộn để phóng to. Giữ Space và kéo để di chuyển ảnh. ↑ ↓ để chuyển finding.'
+          : effectiveTool === 'draw'
+            ? 'Kéo chuột từ góc này đến góc đối diện để vẽ. Esc để dừng.'
+            : selectedAiModelName
+              ? `Gợi ý ${selectedAiModelName}. Bấm Dùng khung để chọn và chỉnh sửa.`
+              : selectedBox
+                ? 'Kéo khung để di chuyển, kéo điểm viền để đổi kích thước. Delete để xóa.'
+                : 'Cuộn để phóng to. Giữ Space và kéo để di chuyển ảnh. ↑ ↓ để chuyển finding.'}
       </div>
     </section>
   );

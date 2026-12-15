@@ -2,7 +2,6 @@ import 'server-only';
 import { Suspense } from 'react';
 import { notFound, redirect } from 'next/navigation';
 import { connection } from 'next/server';
-import { isAdjudicatorUser } from '@/domain/findings/consensus';
 import { getSessionUser } from '@/server/auth/auth.service';
 import {
   DEFAULT_CASES_PAGE_SIZE,
@@ -21,7 +20,7 @@ async function WorkstationLoader({ params }: WorkstationPageProps) {
   const [initialUser, route] = await Promise.all([getSessionUser(), params]);
   if (!initialUser) redirect('/login');
 
-  const initialFilter = isAdjudicatorUser(initialUser) ? 'conflict' : 'all';
+  const initialFilter = 'all';
   const imageId = route?.imageId;
   const [initialPage, requestedCase] = await Promise.all([
     listCases(

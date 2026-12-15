@@ -8,6 +8,7 @@ import type { BoundingBox } from '@/lib/types/geometry';
 import type { ModelInference } from '@/lib/types/inferences';
 
 interface FindingInferencesBarProps {
+  readOnly?: boolean;
   inferences: ModelInference[];
   allowApply: boolean;
   appliedBoxes: BoundingBox[];
@@ -18,6 +19,7 @@ interface FindingInferencesBarProps {
 }
 
 export function FindingInferencesBar({
+  readOnly = false,
   inferences,
   allowApply,
   appliedBoxes,
@@ -37,13 +39,15 @@ export function FindingInferencesBar({
           <EyeOff className="h-3.5 w-3.5" />
           Đã ẩn gợi ý AI
         </span>
-        <button
-          type="button"
-          onClick={onReopenFromReject}
-          className="min-h-8 text-[var(--accent-text)]"
-        >
-          Mở lại để sửa
-        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            onClick={onReopenFromReject}
+            className="min-h-8 text-[var(--accent-text)]"
+          >
+            Mở lại để sửa
+          </button>
+        )}
       </div>
     );
   return (
@@ -82,7 +86,7 @@ export function FindingInferencesBar({
             <span className="text-[var(--text-muted)]">
               {confidence !== null ? formatConfidence(confidence) : '—'}
             </span>
-            {allowApply && boxes.length > 0 && (
+            {!readOnly && allowApply && boxes.length > 0 && (
               <button
                 type="button"
                 disabled={applied}

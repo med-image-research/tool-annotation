@@ -1,3 +1,4 @@
+import { ReviewPermissionError } from '@/domain/findings/adjudication';
 import { invalidateDatasetStats } from '@/server/cases/dataset-stats.cache';
 import type { NextRequest } from 'next/server';
 import { getSessionUser } from '@/server/auth/auth.service';
@@ -32,6 +33,8 @@ export async function POST(
     invalidateDatasetStats();
     return Response.json(result);
   } catch (err) {
+    if (err instanceof ReviewPermissionError)
+      return Response.json({ error: err.message }, { status: 403 });
     if (err instanceof IncompleteCaseReviewError) {
       return Response.json(
         { error: err.message, findingId: err.findingId },

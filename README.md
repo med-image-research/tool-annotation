@@ -37,6 +37,17 @@ Khung bác sĩ: **vàng cam, nét liền**. CURE: tím, nét đứt · MedGround
 
 **Phím tắt:** `B` vẽ · `V` chọn · `↑/↓` đổi finding · `Ctrl+Z/Y` hoàn tác/làm lại · `Ctrl+Enter` xác nhận ca · `?` xem đầy đủ.
 
+## Adjudicator
+
+Chạy `pnpm db:setup-adjudicator` sau khi cấu hình PostgreSQL để thêm cột lưu reviewer được chọn và tạo (hoặc cập nhật) tài khoản **admin** với role **adjudicator**. Lệnh chạy lại được, giữ nguyên annotation và các tài khoản khác.
+
+Đăng nhập bằng tên **admin**, chọn **Tiếp tục**. Có hai tab:
+
+- **Xem dữ liệu:** dùng chung canvas và thẻ finding với reviewer, chỉ đọc. Có thể chọn khung, bật model, phóng to và kéo ảnh; không có thao tác vẽ, sửa, nhận xét hay xác nhận.
+- **Duyệt đánh giá:** lọc ca **Cần duyệt / Đã duyệt / Tất cả**, chọn finding rồi xem annotation, nhãn và nhận xét của từng reviewer. Chỉ chấp nhận đánh giá đã hoàn tất; bản nháp chỉ được xem. Nếu reviewer thay đổi bản đang xem, cần xem lại trước khi duyệt. Kết quả chốt sao chép bản đã lưu và ghi nhận reviewer nguồn, giữ nguyên đánh giá riêng của mọi reviewer. Chấp nhận ý kiến **Không đồng ý** giữ nguyên quyết định đó.
+
+Quyền ghi được kiểm tra ở service/API: adjudicator dùng endpoint duyệt riêng, không chỉnh annotation hay xác nhận cả ca qua API reviewer.
+
 ## Database & kiểm tra
 
 Đặt `DATABASE_URL` trong `.env.local` hoặc môi trường triển khai để dùng PostgreSQL.
