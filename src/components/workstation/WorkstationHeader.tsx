@@ -1,5 +1,6 @@
 'use client';
 
+import { IconButton } from '@/components/ui/IconButton';
 import {
   AlertCircle,
   AlertTriangle,
@@ -78,20 +79,20 @@ export function WorkstationHeader({
   onJumpConflicts,
 }: WorkstationHeaderProps) {
   return (
-    <header className="min-h-12 px-3 border-b border-[var(--border-main)] bg-[var(--bg-panel)] flex items-center justify-between gap-2 shrink-0">
+    <header className="min-h-16 px-3 border-b border-[var(--border-main)] bg-[var(--bg-panel)] grid grid-cols-[auto_minmax(0,1fr)_auto] xl:grid-cols-[minmax(0,1fr)_minmax(0,32rem)_minmax(0,1fr)] items-center gap-3 shrink-0">
       <div className="flex items-center gap-2 shrink-0">
-        <button
+        <IconButton
+          variant="ghost"
           type="button"
           onClick={onToggleLeft}
           title={leftOpen ? 'Ẩn danh sách ca chụp' : 'Hiện danh sách ca chụp'}
-          className="h-8 w-8 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-control)] transition-colors"
         >
           {leftOpen ? (
             <PanelLeftClose className="w-4 h-4" />
           ) : (
             <PanelLeftOpen className="w-4 h-4" />
           )}
-        </button>
+        </IconButton>
 
         <div className="flex items-center gap-1.5 shrink-0">
           <span className="w-2.5 h-2.5 rounded-xs bg-sky-500" />
@@ -102,15 +103,16 @@ export function WorkstationHeader({
 
         {currentImageId && (
           <div className="h-8 flex items-center gap-1 bg-[var(--bg-control)] px-1 rounded-lg border border-[var(--border-main)]">
-            <button
+            <IconButton
+              variant="ghost"
+              size="sm"
               type="button"
               onClick={onPrevCase}
               disabled={currentIndex <= 0}
               title="Ca trước ([)"
-              className="h-6 w-6 rounded flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-control-hover)] disabled:opacity-30 disabled:pointer-events-none"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
+            </IconButton>
             <span className="font-mono text-xs font-semibold text-[var(--accent-text)] px-1">
               {currentImageId}
             </span>
@@ -118,26 +120,30 @@ export function WorkstationHeader({
               {currentIndex >= 0 ? currentIndex + 1 : 1}/
               {formatCount(totalMatchedCases)}
             </span>
-            <button
+            <IconButton
+              variant="ghost"
+              size="sm"
               type="button"
               onClick={onNextCase}
               disabled={
                 currentIndex < 0 || currentIndex >= totalMatchedCases - 1
               }
               title="Ca tiếp theo (])"
-              className="h-6 w-6 rounded flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-control-hover)] disabled:opacity-30 disabled:pointer-events-none"
             >
               <ChevronRight className="w-3.5 h-3.5" />
-            </button>
+            </IconButton>
           </div>
         )}
       </div>
 
       <ReviewProgress
-        verified={stats.verifiedFindings}
+        completed={stats.reviewedFindings ?? stats.verifiedFindings}
         total={stats.totalFindings}
+        stats={stats}
+        className="justify-self-center"
       />
-      <div className="flex items-center gap-2">
+
+      <div className="flex items-center justify-self-end gap-1.5 shrink-0">
         {isAdjudicatorUser(currentUser) && stats.conflictCases > 0 && (
           <button
             type="button"
@@ -149,9 +155,6 @@ export function WorkstationHeader({
             <span>{stats.conflictCases} trái ý kiến</span>
           </button>
         )}
-      </div>
-
-      <div className="flex items-center gap-1.5 shrink-0">
         {saving && !saveError && (
           <span
             role="status"
@@ -185,15 +188,17 @@ export function WorkstationHeader({
                 {currentUser.displayName}
               </span>
             </button>
-            <button
+            <IconButton
+              variant="ghost"
+              size="sm"
+              tone="danger"
               type="button"
               disabled={saving}
               onClick={onLogout}
               title="Đăng xuất"
-              className="h-6 w-6 rounded flex items-center justify-center text-[var(--text-secondary)] hover:text-rose-500"
             >
               <LogOut className="w-3 h-3" />
-            </button>
+            </IconButton>
           </div>
         ) : (
           <button
@@ -208,24 +213,28 @@ export function WorkstationHeader({
 
         <div className="h-8 flex items-center bg-[var(--bg-control)] rounded-lg border border-[var(--border-main)] divide-x divide-[var(--border-main)] overflow-hidden">
           <div className="h-full flex items-center px-0.5">
-            <button
+            <IconButton
+              variant="ghost"
+              size="sm"
+              className="w-7"
               type="button"
               onClick={onUndo}
               disabled={!canUndo}
               title="Hoàn tác chỉnh sửa BBox (Ctrl+Z)"
-              className="h-6 w-7 rounded flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-control-hover)] disabled:opacity-30 disabled:pointer-events-none"
             >
               <Undo2 className="w-3.5 h-3.5" />
-            </button>
-            <button
+            </IconButton>
+            <IconButton
+              variant="ghost"
+              size="sm"
+              className="w-7"
               type="button"
               onClick={onRedo}
               disabled={!canRedo}
               title="Làm lại (Ctrl+Y)"
-              className="h-6 w-7 rounded flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-control-hover)] disabled:opacity-30 disabled:pointer-events-none"
             >
               <Redo2 className="w-3.5 h-3.5" />
-            </button>
+            </IconButton>
           </div>
 
           <a
@@ -238,7 +247,8 @@ export function WorkstationHeader({
             <span className="hidden xl:inline">CSV</span>
           </a>
 
-          <button
+          <IconButton
+            variant="ghost"
             type="button"
             onClick={onToggleTheme}
             title={
@@ -246,26 +256,26 @@ export function WorkstationHeader({
                 ? 'Chuyển sang giao diện tối'
                 : 'Chuyển sang giao diện sáng'
             }
-            className="h-full w-8 hover:bg-[var(--bg-control-hover)] flex items-center justify-center transition-colors"
           >
             {theme === 'light' ? (
               <Moon className="w-3.5 h-3.5 text-slate-600" />
             ) : (
               <Sun className="w-3.5 h-3.5 text-amber-400" />
             )}
-          </button>
+          </IconButton>
 
-          <button
+          <IconButton
+            variant="ghost"
             type="button"
             onClick={onOpenShortcuts}
             title="Phím tắt (?)"
-            className="h-full w-8 hover:bg-[var(--bg-control-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center transition-colors"
           >
             <Keyboard className="w-3.5 h-3.5" />
-          </button>
+          </IconButton>
         </div>
 
-        <button
+        <IconButton
+          variant="ghost"
           type="button"
           onClick={onToggleRight}
           title={
@@ -273,14 +283,13 @@ export function WorkstationHeader({
               ? 'Ẩn bảng Reference Findings'
               : 'Hiện bảng Reference Findings'
           }
-          className="h-8 w-8 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-control)] transition-colors"
         >
           {rightOpen ? (
             <PanelRightClose className="w-4 h-4" />
           ) : (
             <PanelRightOpen className="w-4 h-4" />
           )}
-        </button>
+        </IconButton>
       </div>
     </header>
   );

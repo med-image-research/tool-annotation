@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef } from 'react';
 import { Keyboard, X } from 'lucide-react';
+import { IconButton } from '@/components/ui/IconButton';
 
 interface ShortcutsModalProps {
   open: boolean;
@@ -59,14 +60,15 @@ export function ShortcutsModal({ open, onClose }: ShortcutsModalProps) {
           </h1>
         </div>
         <form method="dialog">
-          <button
+          <IconButton
+            variant="ghost"
+            size="lg"
             type="submit"
             autoFocus
             aria-label="Đóng phím tắt"
-            className="min-h-9 min-w-9 rounded-md flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-control)]"
           >
             <X aria-hidden="true" className="w-4 h-4" />
-          </button>
+          </IconButton>
         </form>
       </div>
       <dl className="p-4 max-h-[70dvh] overflow-y-auto divide-y divide-[var(--border-main)]">

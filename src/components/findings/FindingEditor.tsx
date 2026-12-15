@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { TextField } from '@/components/ui/TextField';
+import { SelectField } from '@/components/ui/SelectField';
 import { ABNORMALITY_OPTIONS } from '@/domain/findings/abnormality';
 
 interface FindingEditorProps {
@@ -38,18 +39,18 @@ export function FindingEditor({
   return (
     <div className="space-y-2 pt-1" onClick={(e) => e.stopPropagation()}>
       <div className="flex items-center gap-2">
-        <select
+        <SelectField
           aria-label="Nhãn finding"
           value={draftTag}
           onChange={(e) => setDraftTag(e.target.value)}
-          className="h-7 px-2 rounded-md bg-[var(--bg-subpanel)] border border-[var(--border-main)] text-[11px] font-medium text-[var(--text-primary)] focus:outline-none focus:border-sky-500"
+          className="font-medium"
         >
           {ABNORMALITY_OPTIONS.map((opt) => (
             <option key={opt} value={opt}>
               {opt}
             </option>
           ))}
-        </select>
+        </SelectField>
 
         {canRestore && (
           <button

@@ -12,35 +12,22 @@ const { resolveReviewDecisionForPatch } = loadSource(
 const { applyFindingPatch } = loadSource('domain/findings/finding-updates.ts');
 const { FindingCard } = loadSource('components/findings/FindingCard.tsx');
 
-test('clearing approved boxes reopens only findings that require a bounding box', () => {
-  for (const status of [
-    'abnormal',
-    'suspicious',
-    'normal',
-    'uncertain',
-    'other',
-  ]) {
-    const next = finding({ abnormalityStatus: status });
-    const expected =
-      status === 'abnormal' || status === 'suspicious' ? 'draft' : 'approved';
+test('annotation edits reopen committed reviews while notes preserve decisions', () => {
+  for (const previous of ['approved', 'rejected']) {
+    for (const patch of [
+      { boxes: [] },
+      { boxes: [[0.1, 0.1, 0.5, 0.5]] },
+      { findingText: 'Updated finding' },
+      { abnormalityTag: 'Updated label' },
+    ]) {
+      assert.equal(
+        resolveReviewDecisionForPatch(patch, previous, previous),
+        'draft'
+      );
+    }
     assert.equal(
-      resolveReviewDecisionForPatch(
-        { boxes: [] },
-        'approved',
-        next,
-        'approved'
-      ),
-      expected,
-      status
-    );
-    assert.equal(
-      resolveReviewDecisionForPatch(
-        { doctorNote: 'edit' },
-        'approved',
-        next,
-        'approved'
-      ),
-      'approved'
+      resolveReviewDecisionForPatch({ doctorNote: 'edit' }, previous, previous),
+      previous
     );
   }
 });
@@ -51,7 +38,6 @@ test('rejected box edits reopen a draft while explicit decisions take precedence
     resolveReviewDecisionForPatch(
       { boxes: next.boxes },
       'rejected',
-      next,
       'rejected'
     ),
     'draft'
@@ -60,7 +46,6 @@ test('rejected box edits reopen a draft while explicit decisions take precedence
     resolveReviewDecisionForPatch(
       { doctorNote: 'edit' },
       'rejected',
-      next,
       'rejected'
     ),
     'rejected'
@@ -69,13 +54,12 @@ test('rejected box edits reopen a draft while explicit decisions take precedence
     resolveReviewDecisionForPatch(
       { boxes: [], reviewDecision: 'rejected' },
       'approved',
-      finding(),
       'approved'
     ),
     'rejected'
   );
   assert.equal(
-    resolveReviewDecisionForPatch({}, undefined, next, undefined),
+    resolveReviewDecisionForPatch({}, undefined, undefined),
     undefined
   );
 });

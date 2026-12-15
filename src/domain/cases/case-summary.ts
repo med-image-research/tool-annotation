@@ -45,7 +45,11 @@ export function deriveCaseSummary(
     if (finding.consensusStatus === 'conflict') summary.conflictFindings++;
     if (finding.consensusStatus === 'resolved') resolved++;
     if (isResolvedCase(finding)) agreedOrResolved++;
-    if (finding.consensusStatus !== 'pending') inProgress = true;
+    if (
+      finding.consensusStatus !== 'pending' ||
+      (finding.reviews?.length ?? 0) > 0
+    )
+      inProgress = true;
   }
 
   if (summary.conflictFindings > 0) {
@@ -88,6 +92,12 @@ export function applyStatsDelta(
   for (const key of SUMMARY_STAT_KEYS) {
     updated[key] += next[key] - previous[key];
   }
+  if (stats.reviewedFindings !== undefined) {
+    updated.reviewedFindings =
+      stats.reviewedFindings +
+      (next.reviewedFindings ?? next.verifiedFindings) -
+      (previous.reviewedFindings ?? previous.verifiedFindings);
+  }
   updated.conflictCases +=
     Number(next.consensusStatus === 'conflict') -
     Number(previous.consensusStatus === 'conflict');
@@ -115,6 +125,9 @@ export function deriveDatasetStats(
     manualFindings: 0,
   };
   for (const c of cases) {
+    if (c.reviewedFindings !== undefined)
+      stats.reviewedFindings =
+        (stats.reviewedFindings ?? 0) + c.reviewedFindings;
     for (const key of SUMMARY_STAT_KEYS) stats[key] += c[key];
     stats.aiBboxes += c.aiBboxes ?? 0;
     if (c.consensusStatus === 'conflict') stats.conflictCases++;

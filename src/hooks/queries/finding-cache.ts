@@ -4,6 +4,8 @@ import {
   deriveCaseSummary,
 } from '@/domain/cases/case-summary';
 import type { CaseSummary, XrayCase } from '@/lib/types/cases';
+import type { AuthUser } from '@/lib/types/auth';
+import { deriveViewerCaseSummary } from '@/domain/cases/viewer-summary';
 import type { CasesPagePayload } from '@/lib/types/api';
 import { workstationKeys } from './query-keys';
 
@@ -27,12 +29,6 @@ export function syncPagesCacheWithSummary(
       const mergedSummary = {
         ...nextSummary,
         aiBboxes: prev.aiBboxes,
-        manualFindings:
-          nextSummary.totalBboxes === prev.totalBboxes &&
-          nextSummary.totalFindings === prev.totalFindings &&
-          nextSummary.normalFindings === prev.normalFindings
-            ? prev.manualFindings
-            : nextSummary.manualFindings,
       };
       return {
         ...old,
@@ -94,9 +90,12 @@ export async function snapshotCaseCaches(
 
 export function setOptimisticCase(
   queryClient: QueryClient,
-  nextCase: XrayCase
+  nextCase: XrayCase,
+  viewer?: AuthUser
 ) {
-  const summary = deriveCaseSummary(nextCase);
+  const summary = viewer
+    ? deriveViewerCaseSummary(nextCase, viewer)
+    : deriveCaseSummary(nextCase);
   queryClient.setQueryData(workstationKeys.caseDetail(nextCase.imageId), {
     ...nextCase,
     ...summary,

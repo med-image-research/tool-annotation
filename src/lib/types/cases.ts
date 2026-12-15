@@ -2,15 +2,13 @@ import type { AbnormalityStatus, ReferenceFinding } from './findings';
 import type { ModelInference } from './inferences';
 
 export type CaseConsensusStatus =
-  | 'pending'
-  | 'in_progress'
-  | 'agreed'
-  | 'conflict'
-  | 'resolved';
+  'pending' | 'in_progress' | 'agreed' | 'conflict' | 'resolved';
 
 export type CaseFilter =
   | 'all'
   | 'pending'
+  | 'unstarted'
+  | 'in_progress'
   | 'abnormal'
   | 'has_boxes'
   | 'manual'
@@ -39,6 +37,8 @@ export interface CaseSummary {
   totalBboxes: number;
   aiBboxes?: number;
   verifiedFindings: number;
+  reviewedFindings?: number;
+  draftFindings?: number;
   conflictFindings: number;
   consensusStatus: CaseConsensusStatus;
 }
@@ -59,6 +59,7 @@ export interface DatasetStats {
   suspiciousFindings: number;
   uncertainFindings: number;
   verifiedFindings: number;
+  reviewedFindings?: number;
   conflictCases: number;
   resolvedCases: number;
   totalBboxes: number;

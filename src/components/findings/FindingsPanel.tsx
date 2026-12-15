@@ -13,7 +13,7 @@ import {
   findFindingMissingBoxes,
   isAdjudicatorUser,
 } from '@/domain/findings/consensus';
-import { deriveCaseSummary } from '@/domain/cases/case-summary';
+import { deriveViewerCaseSummary } from '@/domain/cases/viewer-summary';
 import type { AuthUser } from '@/lib/types/auth';
 import type { FindingReview } from '@/lib/types/findings';
 import type { ModelInference } from '@/lib/types/inferences';
@@ -21,6 +21,7 @@ import type { XrayCase } from '@/lib/types/cases';
 import type { SelectedBoxRef } from '@/lib/canvas/types';
 import { FindingCard } from './FindingCard';
 import { RawReportSection } from './RawReportSection';
+import { FilterBadge } from '@/components/ui/FilterBadge';
 
 type FindingPanelFilter = 'all' | 'conflict' | 'abnormal' | 'normal';
 
@@ -79,7 +80,10 @@ export function FindingsPanel({
 }: FindingsPanelProps) {
   const findings = xrayCase.findings;
   const isAdjudicator = isAdjudicatorUser(currentUser);
-  const summary = useMemo(() => deriveCaseSummary(xrayCase), [xrayCase]);
+  const summary = useMemo(
+    () => deriveViewerCaseSummary(xrayCase, currentUser),
+    [xrayCase, currentUser]
+  );
   const conflictCount = summary.conflictFindings;
 
   const [expandedNotes, setExpandedNotes] = useState<Record<string, boolean>>(
@@ -110,7 +114,6 @@ export function FindingsPanel({
     return map;
   }, [xrayCase.inferences]);
 
-  const verifiedCount = summary.verifiedFindings;
   const normalCount = summary.normalFindings;
   const abnormalCount = findings.length - normalCount;
 
@@ -142,9 +145,6 @@ export function FindingsPanel({
             <h2 className="text-sm font-semibold text-[var(--text-primary)] truncate">
               Reference Findings
             </h2>
-            <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-[var(--accent-bg)] text-[var(--accent-text)] border border-[var(--accent-border)]">
-              {verifiedCount}/{findings.length}
-            </span>
           </div>
           <div className="mt-0.5 flex items-center justify-between gap-2">
             <p className="text-[11px] text-[var(--text-muted)] mt-0.5 truncate">
@@ -172,21 +172,15 @@ export function FindingsPanel({
 
         <div className="flex items-center flex-wrap gap-1">
           {filterTabs.map((tab) => (
-            <button
+            <FilterBadge
               key={tab.id}
-              type="button"
-              aria-pressed={panelFilter === tab.id}
+              active={panelFilter === tab.id}
+              tone={tab.id === 'conflict' ? 'warning' : 'default'}
+              compact
               onClick={() => setPanelFilter(tab.id)}
-              className={`px-2 py-0.5 rounded text-[10.5px] font-medium border transition-colors ${
-                panelFilter === tab.id
-                  ? tab.id === 'conflict'
-                    ? 'bg-amber-500/18 text-amber-700 dark:text-amber-300 border-amber-500/45'
-                    : 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-[var(--accent-border)]'
-                  : 'bg-[var(--bg-control)] text-[var(--text-secondary)] border-transparent hover:text-[var(--text-primary)]'
-              }`}
             >
               {tab.label}
-            </button>
+            </FilterBadge>
           ))}
         </div>
 
@@ -294,14 +288,13 @@ export function FindingsPanel({
             >
               <CheckCheck className="w-4 h-4" />
               <span>
-                {hasNextCase
-                  ? 'Xác nhận tất cả & Sang ca tiếp'
-                  : 'Xác nhận tất cả'}
+                {hasNextCase ? 'Hoàn tất ca & Sang ca tiếp' : 'Hoàn tất ca'}
               </span>
               {hasNextCase && <ArrowRight className="w-4 h-4" />}
             </button>
             <p className="mt-1.5 text-center text-[10px] text-[var(--text-muted)]">
-              Phím tắt nhanh: <kbd className="font-mono">Ctrl + Enter</kbd>
+              Xác nhận đã vẽ đủ khung.{' '}
+              <kbd className="font-mono">Ctrl + Enter</kbd>
             </p>
           </>
         )}

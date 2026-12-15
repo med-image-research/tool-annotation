@@ -3,6 +3,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Contrast, SlidersHorizontal, Tag } from 'lucide-react';
 import { EnhancePopover } from './EnhancePopover';
+import { IconButton } from '@/components/ui/IconButton';
 
 interface ImageAdjustmentsProps {
   showLabels: boolean;
@@ -62,17 +63,17 @@ export function ImageAdjustments({
 
   return (
     <>
-      <button
+      <IconButton
+        tone={open || modified ? 'accent' : 'default'}
         ref={triggerRef}
         type="button"
         {...{ command: 'toggle-popover', commandfor: panelId }}
         aria-label="Điều chỉnh ảnh"
         aria-controls={panelId}
         aria-expanded={open}
-        className={`h-8 w-8 shrink-0 rounded-md border flex items-center justify-center ${open || modified ? 'border-[var(--accent-border)] text-[var(--accent-text)] bg-[var(--accent-bg)]' : 'border-[var(--border-main)] text-[var(--text-secondary)]'}`}
       >
         <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
-      </button>
+      </IconButton>
       <div
         ref={panelRef}
         id={panelId}

@@ -27,7 +27,9 @@ Mở **[localhost:3000](http://localhost:3000)**. Dữ liệu gốc nằm trong 
 1. Nhập **tên hoặc biệt danh**. Nếu tên đã tồn tại, chọn **Tiếp tục** để mở lại đánh giá hoặc **Dùng tên khác** nếu trùng người.
 2. Chọn finding, tick model trên thanh ảnh để xem khung gợi ý.
 3. Bấm **Dùng khung** hoặc **Vẽ khung**, rồi chỉnh trực tiếp trên ảnh.
-4. Thay đổi tự lưu. Finding bất thường không cần xác nhận riêng; bấm **Xác nhận tất cả & Sang ca tiếp** khi xong ca. Nếu mô tả/nhãn sai, sửa trực tiếp tại finding.
+4. Thay đổi tự lưu nháp. Vẽ đủ các vùng tổn thương rồi bấm **Hoàn tất ca & Sang ca tiếp** hoặc **Ctrl+Enter** để xác nhận một lần cho cả ca. Vẽ một hay nhiều khung đều chưa tự xác nhận; sửa khung, nội dung hoặc nhãn sau khi đã xác nhận sẽ mở lại bản nháp. Nếu mô tả/nhãn sai, sửa trực tiếp tại finding.
+
+Sidebar hiển thị tiến độ riêng của tên đang đăng nhập: **Chưa làm / Đang làm / Hoàn tất**, số finding đã đánh giá và số khung bác sĩ đã lưu. Quyết định **Không đồng ý** cũng tính là đã đánh giá. Số khung AI không được dùng để tính tiến độ. Danh sách cập nhật sau khi lưu, khi quay lại cửa sổ và mỗi 30 giây; có nút cập nhật thủ công.
 
 Khung bác sĩ: **vàng cam, nét liền**. CURE: tím, nét đứt · MedGrounder: cyan, nét chấm · RadVLM: xanh lá, nét đôi.
 
@@ -44,6 +46,8 @@ Khung bác sĩ: **vàng cam, nét liền**. CURE: tím, nét đứt · MedGround
 | `pnpm db:sync`                    | Nạp ca/finding còn thiếu từ CSV; giữ nguyên đánh giá đã có                 |
 | `pnpm db:migrate-review-workflow` | Bỏ log inference, xóa tài khoản mẫu và review của chúng; giữ review thật   |
 | `pnpm db:sync-inferences`         | Nạp bbox và confidence của ba model từ dữ liệu staging; không lưu log chạy |
+
+`pnpm db:reset-reviews` chỉ xem trước phạm vi xóa. Thêm `--apply` để sao lưu review/finding/ca bị ảnh hưởng vào `.artifacts/db-backups/`, xóa review và khôi phục annotation gốc trong một transaction; giữ nguyên tên bác sĩ, ảnh và dự đoán AI. Không dùng lệnh migration để làm sạch annotation.
 
 ```bash
 pnpm lint

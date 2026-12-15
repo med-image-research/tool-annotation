@@ -3,6 +3,7 @@ import { fetchCaseDetailApi, type CasesQueryParams } from '@/client/cases.api';
 
 export const workstationKeys = {
   all: ['workstation'] as const,
+  writes: () => ['workstation', 'write'] as const,
   casesRoot: () => ['workstation', 'cases'] as const,
   casesPage: (params: CasesQueryParams) =>
     ['workstation', 'cases', params] as const,

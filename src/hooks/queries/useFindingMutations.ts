@@ -2,7 +2,11 @@
 
 import { deleteFindingApi, updateFindingApi } from '@/client/findings.api';
 import { verifyCaseApi } from '@/client/cases.api';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  useMutation,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import {
   applyFindingPatch,
   applyCaseVerification,
@@ -18,15 +22,50 @@ import {
   setOptimisticCase,
   snapshotCaseCaches,
   syncPagesCacheWithSummary,
+  type CaseMutationContext,
 } from '@/hooks/queries/finding-cache';
 import { workstationKeys } from '@/hooks/queries/query-keys';
+
+function hasQueuedCaseWrites(queryClient: QueryClient, imageId: string) {
+  return (
+    queryClient.isMutating({
+      mutationKey: workstationKeys.writes(),
+      predicate: (mutation) =>
+        (mutation.state.variables as { imageId?: string } | undefined)
+          ?.imageId === imageId,
+    }) > 1
+  );
+}
+
+function caseWriteOptions(queryClient: QueryClient) {
+  return {
+    mutationKey: workstationKeys.writes(),
+    // Preserve the order of box edits, decisions and case confirmation.
+    scope: { id: 'workstation-write' },
+    onError: (
+      _error: unknown,
+      { imageId }: { imageId: string },
+      context?: CaseMutationContext
+    ) => {
+      if (!hasQueuedCaseWrites(queryClient, imageId))
+        rollbackCaseCaches(queryClient, context);
+    },
+    onSettled: () => {
+      // Reconcile the visible case, filters and totals after the whole queue settles.
+      if (
+        queryClient.isMutating({ mutationKey: workstationKeys.writes() }) === 1
+      ) {
+        void queryClient.invalidateQueries({ queryKey: workstationKeys.all });
+      }
+    },
+  };
+}
 
 export function useUpdateFindingMutation(currentUser: AuthUser) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    // Preserve the order of rapid box edits, decisions, and case confirmation.
-    scope: { id: 'workstation-write' },
+    ...caseWriteOptions(queryClient),
     mutationFn: async ({
       findingId,
       patch,
@@ -52,13 +91,13 @@ export function useUpdateFindingMutation(currentUser: AuthUser) {
           ),
         };
 
-        setOptimisticCase(queryClient, nextCase);
+        setOptimisticCase(queryClient, nextCase, currentUser);
       }
 
       return context;
     },
-    onError: (_err, _vars, ctx) => rollbackCaseCaches(queryClient, ctx),
     onSuccess: (data, { imageId, findingId }) => {
+      if (hasQueuedCaseWrites(queryClient, imageId)) return;
       queryClient.setQueryData<XrayCase>(
         workstationKeys.caseDetail(imageId),
         (prev) => {
@@ -83,8 +122,7 @@ export function useVerifyCaseMutation(currentUser: AuthUser) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    // Preserve the order of rapid box edits, decisions, and case confirmation.
-    scope: { id: 'workstation-write' },
+    ...caseWriteOptions(queryClient),
     mutationFn: async ({
       imageId,
       verificationStatus,
@@ -108,13 +146,13 @@ export function useVerifyCaseMutation(currentUser: AuthUser) {
           ),
         };
 
-        setOptimisticCase(queryClient, nextCase);
+        setOptimisticCase(queryClient, nextCase, currentUser);
       }
 
       return context;
     },
-    onError: (_err, _vars, ctx) => rollbackCaseCaches(queryClient, ctx),
     onSuccess: (data, { imageId }) => {
+      if (hasQueuedCaseWrites(queryClient, imageId)) return;
       queryClient.setQueryData<XrayCase>(
         workstationKeys.caseDetail(imageId),
         (prev) => {
@@ -133,12 +171,11 @@ export function useVerifyCaseMutation(currentUser: AuthUser) {
   });
 }
 
-export function useDeleteFindingMutation() {
+export function useDeleteFindingMutation(currentUser: AuthUser) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    // Preserve the order of rapid box edits, decisions, and case confirmation.
-    scope: { id: 'workstation-write' },
+    ...caseWriteOptions(queryClient),
     mutationFn: async ({
       findingId,
     }: {
@@ -162,13 +199,13 @@ export function useDeleteFindingMutation() {
             (inf) => inf.findingId !== findingId
           ),
         };
-        setOptimisticCase(queryClient, nextCase);
+        setOptimisticCase(queryClient, nextCase, currentUser);
       }
 
       return context;
     },
-    onError: (_err, _vars, ctx) => rollbackCaseCaches(queryClient, ctx),
     onSuccess: (data, { findingId, imageId }) => {
+      if (hasQueuedCaseWrites(queryClient, imageId)) return;
       queryClient.setQueryData<XrayCase>(
         workstationKeys.caseDetail(imageId),
         (prev) => {
@@ -186,7 +223,6 @@ export function useDeleteFindingMutation() {
       if (data.caseSummary) {
         syncPagesCacheWithSummary(queryClient, data.caseSummary);
       }
-      queryClient.invalidateQueries({ queryKey: workstationKeys.casesRoot() });
     },
   });
 }

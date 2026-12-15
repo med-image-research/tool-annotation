@@ -1,4 +1,5 @@
 import 'server-only';
+import { deriveViewerCaseSummary } from '@/domain/cases/viewer-summary';
 import { mapAbnormalityTag } from '@/domain/findings/abnormality';
 import { normalizeBoxScore } from '@/domain/annotations/bbox';
 import {
@@ -60,13 +61,16 @@ function mergeLocalReview(
 function updateCaseSummary(
   localCases: XrayCase[],
   imageId: string,
-  findings: ReferenceFinding[]
+  findings: ReferenceFinding[],
+  viewer?: AuthUser | null
 ): CaseSummary | null {
   const index = localCases.findIndex((c) => c.imageId === imageId);
   if (index < 0) return null;
   const summary = deriveCaseSummary({ ...localCases[index], findings });
   localCases[index] = { ...localCases[index], ...summary, findings };
-  return summary;
+  return viewer
+    ? deriveViewerCaseSummary({ ...localCases[index], findings }, viewer)
+    : summary;
 }
 
 export async function getLocalStats(): Promise<DatasetStats> {
@@ -74,19 +78,34 @@ export async function getLocalStats(): Promise<DatasetStats> {
   return deriveDatasetStats(cases);
 }
 
-export async function listLocalCases(params: {
-  page: number;
-  limit: number;
-  filter: CaseFilter;
-  split: SplitFilter;
-  q: string;
-}): Promise<CasesPagePayload> {
-  const { cases: localCases } = await readLocalStore();
+export async function listLocalCases(
+  params: {
+    page: number;
+    limit: number;
+    filter: CaseFilter;
+    split: SplitFilter;
+    q: string;
+  },
+  viewer?: AuthUser | null
+): Promise<CasesPagePayload> {
+  const { cases, findings } = await readLocalStore();
+  const byImage = Map.groupBy(findings, (f) => f.imageId);
+  const localCases = cases.map((c) => ({
+    ...c,
+    ...deriveViewerCaseSummary(
+      { ...c, findings: byImage.get(c.imageId) ?? [] },
+      viewer
+    ),
+  }));
   const qLower = params.q.toLowerCase();
   const offset = (params.page - 1) * params.limit;
 
   const filtered = localCases.filter((c) => {
     if (params.split !== 'all' && c.split !== params.split) return false;
+    if (params.filter === 'unstarted' && c.consensusStatus !== 'pending')
+      return false;
+    if (params.filter === 'in_progress' && c.consensusStatus !== 'in_progress')
+      return false;
     if (
       params.filter === 'pending' &&
       (c.consensusStatus === 'agreed' ||
@@ -141,12 +160,15 @@ export async function getLocalCaseDetail(
   const { cases: localCases, findings: localFindings } = await readLocalStore();
   const c = localCases.find((item) => item.imageId === imageId);
   if (!c) return null;
+  const findings = localFindings
+    .filter((finding) => finding.imageId === imageId)
+    .sort((a, b) => a.rfIndex - b.rfIndex);
   return {
     ...c,
-    findings: localFindings
-      .filter((f) => f.imageId === imageId)
-      .sort((a, b) => a.rfIndex - b.rfIndex)
-      .map((finding) => projectFindingForViewer(finding, viewer)),
+    ...deriveViewerCaseSummary({ ...c, findings }, viewer),
+    findings: findings.map((finding) =>
+      projectFindingForViewer(finding, viewer)
+    ),
   };
 }
 
@@ -174,7 +196,8 @@ export async function updateLocalFinding(
       const caseSummary = updateCaseSummary(
         localCases,
         current.imageId,
-        localFindings.filter((finding) => finding.imageId === current.imageId)
+        localFindings.filter((finding) => finding.imageId === current.imageId),
+        user
       );
       return { finding: projection, caseSummary };
     }
@@ -267,7 +290,8 @@ export async function verifyLocalCaseFindings(
     const caseSummary = updateCaseSummary(
       localCases,
       imageId,
-      localFindings.filter((finding) => finding.imageId === imageId)
+      localFindings.filter((finding) => finding.imageId === imageId),
+      user
     );
 
     return { findings: updatedList, caseSummary };
@@ -275,7 +299,8 @@ export async function verifyLocalCaseFindings(
 }
 
 export async function deleteLocalFinding(
-  id: string
+  id: string,
+  viewer?: AuthUser | null
 ): Promise<{ imageId: string; caseSummary: CaseSummary | null } | null> {
   return mutateLocalStore((store) => {
     const { cases: localCases, findings: localFindings } = store;
@@ -290,7 +315,8 @@ export async function deleteLocalFinding(
     const caseSummary = updateCaseSummary(
       localCases,
       target.imageId,
-      caseFindings
+      caseFindings,
+      viewer
     );
 
     store.findings = remainingFindings;

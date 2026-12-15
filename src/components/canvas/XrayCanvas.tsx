@@ -401,12 +401,12 @@ export function XrayCanvas({
         aria-live="polite"
       >
         {effectiveTool === 'draw'
-          ? 'Kéo chuột từ góc này đến góc đối diện để vẽ · Esc để dừng'
+          ? 'Kéo chuột từ góc này đến góc đối diện để vẽ. Esc để dừng.'
           : selectedAiModelName
-            ? `Gợi ý ${selectedAiModelName} · Bấm Dùng khung để chọn và chỉnh sửa`
+            ? `Gợi ý ${selectedAiModelName}. Bấm Dùng khung để chọn và chỉnh sửa.`
             : selectedBox
-              ? 'Khung bác sĩ · Kéo để di chuyển, kéo điểm viền để đổi kích thước · Delete để xóa'
-              : 'Cuộn để phóng to · Giữ Space và kéo để di chuyển ảnh · ↑ ↓ để chuyển finding'}
+              ? 'Kéo khung để di chuyển, kéo điểm viền để đổi kích thước. Delete để xóa.'
+              : 'Cuộn để phóng to. Giữ Space và kéo để di chuyển ảnh. ↑ ↓ để chuyển finding.'}
       </div>
     </section>
   );

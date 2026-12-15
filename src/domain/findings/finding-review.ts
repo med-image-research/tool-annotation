@@ -7,7 +7,10 @@ import type {
 
 type FindingBoxState = Pick<ReferenceFinding, 'abnormalityStatus' | 'boxes'>;
 type ReviewDecision = FindingReview['decision'];
-type ReviewPatch = Pick<FindingPatchInput, 'boxes' | 'reviewDecision'>;
+type ReviewPatch = Pick<
+  FindingPatchInput,
+  'boxes' | 'reviewDecision' | 'findingText' | 'abnormalityTag'
+>;
 
 export function isFindingMissingRequiredBoxes(
   finding: FindingBoxState
@@ -29,17 +32,16 @@ export function resolveReviewDecisionForPatch<
 >(
   patch: ReviewPatch,
   previousDecision: ReviewDecision | undefined,
-  nextFinding: FindingBoxState,
   fallbackDecision: T
 ): ReviewDecision | T {
   if (patch.reviewDecision !== undefined) return patch.reviewDecision;
-  if (patch.boxes === undefined) return fallbackDecision;
-  if (previousDecision === 'rejected') return 'draft';
+  // Editing a signed-off annotation requires confirming the new version.
   if (
-    previousDecision === 'approved' &&
-    clearsRequiredBoxes(patch, nextFinding)
-  ) {
+    previousDecision &&
+    (patch.boxes !== undefined ||
+      patch.findingText !== undefined ||
+      patch.abnormalityTag !== undefined)
+  )
     return 'draft';
-  }
   return fallbackDecision;
 }

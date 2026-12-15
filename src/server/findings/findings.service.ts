@@ -93,7 +93,11 @@ export async function updateFinding(
     }
 
     const updated = await saveFindingState(id, updateValues, now, myReview);
-    const caseSummary = await recomputeCaseSummaryInDb(current.imageId, null);
+    const caseSummary = await recomputeCaseSummaryInDb(
+      current.imageId,
+      null,
+      user
+    );
     updated.boxScores = projection.boxScores;
     updated.reviews = reviews;
     return { finding: projectFindingForViewer(updated, user), caseSummary };
@@ -125,7 +129,7 @@ export async function updateFinding(
   let nextFinalReviewerId = current.finalReviewerId;
   let resolvedByUserId: string | null = null;
 
-  const existingR3 = user
+  const existingReview = user
     ? reviews.find((r) => r.userId === user.id)
     : undefined;
   const emptiedAbnormalBoxes = clearsRequiredBoxes(patch, {
@@ -134,23 +138,24 @@ export async function updateFinding(
   });
   const shouldUpsertReview = Boolean(
     user &&
-      (patch.reviewDecision !== undefined ||
-        patch.isFinalResolution ||
-        (emptiedAbnormalBoxes && existingR3?.decision === 'approved'))
+    (patch.reviewDecision !== undefined ||
+      patch.isFinalResolution ||
+      patch.boxes !== undefined ||
+      patch.findingText !== undefined ||
+      patch.abnormalityTag !== undefined)
   );
   const decision = resolveReviewDecisionForPatch(
     patch,
-    existingR3?.decision,
-    { boxes: nextBoxes, abnormalityStatus: mappedTag.status },
-    'approved'
+    existingReview?.decision,
+    patch.isFinalResolution ? 'approved' : (existingReview?.decision ?? 'draft')
   );
   if (!user && emptiedAbnormalBoxes && patch.verificationStatus === undefined) {
     nextVerification = 'pending';
   }
   const isFinal = Boolean(
     user &&
-      decision !== 'draft' &&
-      (patch.isFinalResolution || isAdjudicatorUser(user))
+    decision !== 'draft' &&
+    (patch.isFinalResolution || isAdjudicatorUser(user))
   );
 
   let nextReview: FindingReview | undefined;
@@ -204,15 +209,16 @@ export async function updateFinding(
 }
 
 export async function deleteFinding(
-  id: string
+  id: string,
+  viewer?: AuthUser | null
 ): Promise<{ imageId: string; caseSummary: CaseSummary | null } | null> {
   if (!hasDatabase()) {
-    return deleteLocalFinding(id);
+    return deleteLocalFinding(id, viewer);
   }
 
   const imageId = await deleteStoredFinding(id);
   if (!imageId) return null;
-  const caseSummary = await recomputeCaseSummaryInDb(imageId);
+  const caseSummary = await recomputeCaseSummaryInDb(imageId, null, viewer);
   return { imageId, caseSummary };
 }
 

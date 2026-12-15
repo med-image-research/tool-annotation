@@ -32,6 +32,9 @@ export function useCasesPageQuery(
     queryFn: ({ signal }) => fetchCasesPageApi(params, signal),
     initialData: isInitialQuery ? initialPage : undefined,
     placeholderData: keepPreviousData,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    refetchInterval: 30_000,
   });
 }
 

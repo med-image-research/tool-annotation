@@ -31,6 +31,8 @@ test('local persistence serializes edits and recovers after failed operations', 
       updateLocalFinding,
       getLocalCaseDetail,
       getLocalStats,
+      listLocalCases,
+      verifyLocalCaseFindings,
       deleteLocalFinding,
     } = loadSource('server/persistence/local/local-store.ts');
     const { readLocalStore, mutateLocalStore } = loadSource(
@@ -203,6 +205,50 @@ test('local persistence serializes edits and recovers after failed operations', 
         assert.equal(
           (await getLocalCaseDetail('case-1')).findings[0].reviews.length,
           2
+        );
+        const params = {
+          page: 1,
+          limit: 120,
+          filter: 'in_progress',
+          split: 'all',
+          q: '',
+        };
+        const ownPage = await listLocalCases(params, doctor);
+        const otherPage = await listLocalCases(params, other);
+        assert.equal(ownPage.cases[0].totalBboxes, 1);
+        assert.equal(ownPage.stats.totalBboxes, 1);
+        assert.equal(ownPage.cases[0].reviewedFindings, 0);
+        assert.equal(otherPage.cases[0].totalBboxes, 0);
+        assert.equal(first.boxCount, ownPage.cases[0].totalBboxes);
+        await updateLocalFinding(
+          'finding-2',
+          { reviewDecision: 'rejected' },
+          undefined,
+          'now',
+          doctor
+        );
+        const confirmed = await verifyLocalCaseFindings(
+          'case-1',
+          'verified',
+          'later',
+          doctor
+        );
+        assert.equal(confirmed.caseSummary.consensusStatus, 'resolved');
+        assert.equal(confirmed.caseSummary.reviewedFindings, 2);
+        assert.equal(
+          (await listLocalCases({ ...params, filter: 'verified' }, doctor))
+            .totalMatched,
+          1
+        );
+        assert.equal(
+          (await listLocalCases({ ...params, filter: 'verified' }, other))
+            .totalMatched,
+          0
+        );
+        assert.equal(
+          (await listLocalCases({ ...params, filter: 'in_progress' }, doctor))
+            .totalMatched,
+          0
         );
       }
     );

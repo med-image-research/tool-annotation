@@ -113,7 +113,7 @@ export async function verifyCaseFindings(
 
     const [updatedFindings, caseSummary] = await Promise.all([
       listStoredCaseFindings(imageId),
-      recomputeCaseSummaryInDb(imageId, isFinal ? user.id : null),
+      recomputeCaseSummaryInDb(imageId, isFinal ? user.id : null, user),
     ]);
 
     const findings = updatedFindings.map((finding) =>

@@ -24,11 +24,14 @@ async function WorkstationLoader({ params }: WorkstationPageProps) {
   const initialFilter = isAdjudicatorUser(initialUser) ? 'conflict' : 'all';
   const imageId = route?.imageId;
   const [initialPage, requestedCase] = await Promise.all([
-    listCases({
-      page: 1,
-      limit: DEFAULT_CASES_PAGE_SIZE,
-      filter: initialFilter,
-    }),
+    listCases(
+      {
+        page: 1,
+        limit: DEFAULT_CASES_PAGE_SIZE,
+        filter: initialFilter,
+      },
+      initialUser
+    ),
     imageId ? getCaseDetail(imageId, initialUser) : null,
   ]);
   if (imageId && !requestedCase) notFound();

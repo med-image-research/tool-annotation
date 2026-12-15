@@ -1,5 +1,6 @@
 'use client';
 
+import { IconButton } from '@/components/ui/IconButton';
 import {
   Eye,
   EyeOff,
@@ -112,27 +113,31 @@ export function CanvasToolbar({
         </div>
 
         <div className="flex items-center gap-0.5 bg-[var(--bg-control)] px-1 py-0.5 rounded-lg border border-[var(--border-main)]">
-          <button
+          <IconButton
+            variant="ghost"
+            size="sm"
+            className="min-h-7 min-w-8"
             type="button"
             onClick={onZoomOut}
             title="Thu nhỏ"
             aria-label="Thu nhỏ"
-            className="min-h-7 min-w-8 flex items-center justify-center p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-control-hover)]"
           >
             <ZoomOut className="w-3.5 h-3.5" />
-          </button>
+          </IconButton>
           <span className="font-mono text-xs text-[var(--text-primary)] w-11 text-center select-none">
             {zoomPercent}%
           </span>
-          <button
+          <IconButton
+            variant="ghost"
+            size="sm"
+            className="min-h-7 min-w-8"
             type="button"
             onClick={onZoomIn}
             title="Phóng to"
             aria-label="Phóng to"
-            className="min-h-7 min-w-8 flex items-center justify-center p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-control-hover)]"
           >
             <ZoomIn className="w-3.5 h-3.5" />
-          </button>
+          </IconButton>
           <div className="w-px h-4 bg-[var(--border-strong)] mx-0.5" />
           <button
             type="button"

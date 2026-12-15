@@ -10,6 +10,8 @@ import {
 const VALID_FILTERS = new Set<CaseFilter>([
   'all',
   'pending',
+  'unstarted',
+  'in_progress',
   'abnormal',
   'has_boxes',
   'manual',
@@ -35,14 +37,17 @@ export async function GET(req: NextRequest) {
     const q = sp.get('q') ?? '';
     const model = sp.get('model') ?? 'both';
 
-    const payload = await listCases({
-      page,
-      limit,
-      filter: VALID_FILTERS.has(rawFilter) ? rawFilter : 'all',
-      split: VALID_SPLITS.has(rawSplit) ? rawSplit : 'all',
-      q,
-      model,
-    });
+    const payload = await listCases(
+      {
+        page,
+        limit,
+        filter: VALID_FILTERS.has(rawFilter) ? rawFilter : 'all',
+        split: VALID_SPLITS.has(rawSplit) ? rawSplit : 'all',
+        q,
+        model,
+      },
+      user
+    );
 
     return Response.json(payload, {
       headers: { 'Cache-Control': 'no-store' },

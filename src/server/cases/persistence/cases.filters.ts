@@ -82,7 +82,11 @@ export function buildCasesWhereClause(
     conditions.push(eq(cases.split, split));
   }
 
-  if (filter === 'pending') {
+  if (filter === 'unstarted') {
+    conditions.push(eq(cases.consensusStatus, 'pending'));
+  } else if (filter === 'in_progress') {
+    conditions.push(eq(cases.consensusStatus, 'in_progress'));
+  } else if (filter === 'pending') {
     conditions.push(
       and(
         notInArray(cases.consensusStatus, ['agreed', 'resolved']),

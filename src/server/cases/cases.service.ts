@@ -1,4 +1,6 @@
 import 'server-only';
+import { deriveViewerCaseSummary } from '@/domain/cases/viewer-summary';
+import { listReviewerCases } from './persistence/reviewer-cases.repository';
 import {
   isAdjudicatorUser,
   projectFindingForViewer,
@@ -38,7 +40,8 @@ export async function getDatasetStats(
 }
 
 export async function listCases(
-  params: ListCasesParams = {}
+  params: ListCasesParams = {},
+  viewer?: AuthUser | null
 ): Promise<CasesPagePayload> {
   const page = Math.max(1, params.page ?? 1);
   const limit = Math.max(
@@ -51,7 +54,20 @@ export async function listCases(
   const modelFilter = params.model ?? 'both';
 
   if (!hasDatabase()) {
-    return listLocalCases({ page, limit, filter, split, q });
+    return listLocalCases({ page, limit, filter, split, q }, viewer);
+  }
+
+  if (viewer && !isAdjudicatorUser(viewer)) {
+    const result = await listReviewerCases({
+      page,
+      limit,
+      filter,
+      split,
+      q,
+      userId: viewer.id,
+      modelFilter,
+    });
+    return { ...result, page, limit };
   }
 
   const [result, stats] = await Promise.all([
@@ -75,6 +91,7 @@ export async function getCaseDetail(
   if (!storedCase) return null;
   return {
     ...storedCase,
+    ...deriveViewerCaseSummary(storedCase, viewerUser),
     findings: storedCase.findings.map((finding) =>
       projectFindingForViewer(finding, viewerUser)
     ),

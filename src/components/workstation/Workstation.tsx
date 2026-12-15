@@ -126,6 +126,18 @@ export function Workstation({
     casesQuery.data?.totalMatched ?? initialPage.totalMatched;
   const stats = casesQuery.data?.stats ?? initialPage.stats;
 
+  useEffect(() => {
+    if (casesQuery.isPlaceholderData || !casesQuery.data) return;
+    const lastPage = Math.max(
+      1,
+      Math.ceil(casesQuery.data.totalMatched / initialPage.limit)
+    );
+    if (page > lastPage)
+      queueMicrotask(() =>
+        setPage((current) => (current === page ? lastPage : current))
+      );
+  }, [casesQuery.data, casesQuery.isPlaceholderData, initialPage.limit, page]);
+
   const handleResetCaseUiState = useCallback(
     (firstFindingId: string | null) => {
       setSelectedBox(null);
@@ -159,7 +171,7 @@ export function Workstation({
   usePrefetchAdjacentCases(caseSummaries, currentIndexInPage);
 
   const updateFindingMutation = useUpdateFindingMutation(initialUser);
-  const deleteFindingMutation = useDeleteFindingMutation();
+  const deleteFindingMutation = useDeleteFindingMutation(initialUser);
   const verifyCaseMutation = useVerifyCaseMutation(initialUser);
   const saveError =
     updateFindingMutation.isError ||
@@ -352,10 +364,8 @@ export function Workstation({
               totalMatched={totalMatched}
               page={page}
               limit={initialPage.limit}
-              stats={stats}
               selectedImageId={selectedImageId}
               filter={filter}
-              modelFilter={modelFilter}
               searchQuery={searchInput}
               loadingList={casesQuery.isFetching}
               listError={casesQuery.isError}

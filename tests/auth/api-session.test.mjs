@@ -3,6 +3,26 @@ import test from 'node:test';
 import { createSourceLoader } from '../helpers/load-source.mjs';
 import { reviewer } from '../fixtures/reviews.mjs';
 
+test('case list passes the signed-in doctor and personal progress filter to the service', async () => {
+  const calls = [];
+  const load = createSourceLoader({
+    'next/server': { connection: async () => {} },
+    '@/server/auth/auth.service': { getSessionUser: async () => reviewer },
+    '@/server/cases/cases.service': {
+      listCases: async (...args) => {
+        calls.push(args);
+        return { cases: [] };
+      },
+    },
+  });
+  const response = await load('app/api/cases/route.ts').GET({
+    nextUrl: new URL('http://localhost/api/cases?filter=in_progress'),
+  });
+  assert.equal(response.status, 200);
+  assert.equal(calls[0][0].filter, 'in_progress');
+  assert.equal(calls[0][1], reviewer);
+});
+
 test('case list, case detail and export reject missing sessions before reading data', async () => {
   let reads = 0;
   const read = async () => {

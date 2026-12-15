@@ -1,4 +1,9 @@
 import 'server-only';
+import { deriveViewerCaseSummary } from '@/domain/cases/viewer-summary';
+import { isAdjudicatorUser } from '@/domain/findings/consensus';
+import { listStoredCaseFindings } from '@/server/findings/persistence/findings.repository';
+import { listFindingReviews } from '@/server/findings/persistence/reviews.repository';
+import type { AuthUser } from '@/lib/types/auth';
 import { sql } from 'drizzle-orm';
 import { getDb } from '@/db';
 import type { CaseSummary } from '@/lib/types/cases';
@@ -6,7 +11,8 @@ import { mapRawCaseSummaryRow } from '@/server/persistence/postgres/mappers';
 
 export async function recomputeCaseSummaryInDb(
   imageId: string,
-  resolvedByUserId?: string | null
+  resolvedByUserId?: string | null,
+  viewer?: AuthUser | null
 ): Promise<CaseSummary | null> {
   const db = getDb();
   const result = await db.execute(sql`
@@ -56,5 +62,22 @@ export async function recomputeCaseSummaryInDb(
   `);
 
   const row = result.rows[0] as Record<string, unknown> | undefined;
-  return row ? mapRawCaseSummaryRow(row) : null;
+  if (!row) return null;
+  const summary = mapRawCaseSummaryRow(row);
+  if (!viewer || isAdjudicatorUser(viewer)) return summary;
+  const [findings, reviews] = await Promise.all([
+    listStoredCaseFindings(imageId),
+    listFindingReviews({ imageId, userId: viewer.id }),
+  ]);
+  const byFinding = Map.groupBy(reviews, (r) => r.findingId);
+  return deriveViewerCaseSummary(
+    {
+      ...summary,
+      findings: findings.map((f) => ({
+        ...f,
+        reviews: byFinding.get(f.id) ?? [],
+      })),
+    },
+    viewer
+  );
 }

@@ -57,7 +57,6 @@ export function applyFindingPatch(
   const nextDecision = resolveReviewDecisionForPatch(
     patch,
     myPrevRev?.decision,
-    { boxes: nextBoxes, abnormalityStatus: mappedTag.status },
     fallbackDecision
   );
   const effectiveIsFinal = nextDecision === 'draft' ? false : isFinal;

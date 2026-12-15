@@ -1,4 +1,5 @@
 'use client';
+import { IconButton } from '@/components/ui/IconButton';
 
 import { SquarePlus, Trash2 } from 'lucide-react';
 import { isAbnormalFocus } from '@/domain/findings/abnormality';
@@ -89,15 +90,17 @@ export function FindingBoxPills({
                     </span>
                   )}
                 </button>
-                <button
+                <IconButton
+                  variant="ghost"
+                  size="sm"
+                  tone="danger"
                   type="button"
                   onClick={() => onDeleteBox(bIdx)}
                   aria-label={`Xóa khung ${bIdx + 1}`}
                   title="Xóa khung này"
-                  className="min-h-6 min-w-6 inline-flex items-center justify-center px-1 text-[var(--text-muted)] hover:text-rose-500"
                 >
                   <Trash2 className="w-3 h-3" />
-                </button>
+                </IconButton>
               </div>
             );
           })}

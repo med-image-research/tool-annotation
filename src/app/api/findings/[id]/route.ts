@@ -55,7 +55,7 @@ export async function DELETE(
       );
     }
     const { id } = await ctx.params;
-    const result = await deleteFinding(id);
+    const result = await deleteFinding(id, user);
     if (!result) {
       return Response.json({ error: 'Finding not found' }, { status: 404 });
     }

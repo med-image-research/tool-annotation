@@ -210,6 +210,18 @@ export function FindingReviewBar({
         </div>
       )}
 
+      {!isAdjudicator &&
+        finding.abnormalityStatus !== 'normal' &&
+        !isViewerRejected && (
+          <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
+            {myReview?.decision === 'approved'
+              ? 'Đã xác nhận. Chỉnh sửa khung sẽ mở lại bản nháp.'
+              : finding.boxes.length > 0
+                ? `${finding.boxes.length} khung đang lưu nháp. Vẽ đủ các vùng tổn thương rồi hoàn tất ca ở dưới.`
+                : 'Vẽ đủ các vùng tổn thương rồi hoàn tất ca ở dưới. Thay đổi tự lưu nháp.'}
+          </p>
+        )}
+
       {bboxWarning && missingBboxForAbnormal && (
         <div
           className="rounded-lg bg-amber-500/12 border border-amber-500/35 px-2.5 py-1.5 flex items-start gap-1.5 text-[11px] text-amber-800 dark:text-amber-300"

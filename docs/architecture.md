@@ -70,7 +70,7 @@ src/hooks/
 
 Luồng trình duyệt: **component → hook/client API → HTTP**. `src/client` tập trung request/response và lỗi API. Component không gọi `fetch` trực tiếp; hooks không phụ thuộc component hoặc persistence. `lib` chứa kiểu dữ liệu và tiện ích nhỏ dùng chung.
 
-Preview di chuyển/resize bbox nằm trong state của canvas; query cache chỉ cập nhật khi thả chuột. Undo/Redo lưu cả tọa độ và confidence, không làm lệch điểm số khi xóa hoặc dùng khung AI. Các ô nhập dùng chung `TextField`; textarea có nhiều dòng, cuộn và cỡ chữ phù hợp màn hình.
+Preview di chuyển/resize bbox nằm trong state của canvas; query cache chỉ cập nhật khi thả chuột. Undo/Redo lưu cả tọa độ và confidence, không làm lệch điểm số khi xóa hoặc dùng khung AI. Các ô nhập dùng chung `TextField` (có density compact cho tìm kiếm); textarea có nhiều dòng, cuộn và cỡ chữ phù hợp màn hình. `SelectField` dùng cho chọn nhãn finding; `FilterBadge` dùng chung cho bốn trạng thái ca ở sidebar trái và các bộ lọc finding bên phải. Các nút chỉ có biểu tượng dùng `IconButton`, hỗ trợ kích thước, tone và dạng ghost; giữ nguyên thuộc tính native, ref và tên truy cập. Tiến độ ở header và từng ca dùng `ReviewProgress` với dạng summary/bar. Sidebar ghép các control này cùng `CaseListItem`, không tự viết lại control và thanh tiến độ.
 
 ## Server
 
@@ -117,6 +117,12 @@ Client chỉ gọi API; không import database hoặc server service. Domain và
 API danh sách ca, chi tiết ca và export yêu cầu session trước khi đọc dữ liệu. Ảnh được phục vụ qua service/repository riêng; lỗi file thật trả 500, chỉ file không tồn tại mới trả 404.
 
 `finding-updates.ts` dùng chung cho cập nhật optimistic, lưu local và cập nhật của reviewer trong PostgreSQL. `review-snapshots.ts` tạo snapshot cho cả đánh giá từng finding và xác nhận cả ca. Service dùng cùng quy tắc này trước khi ghi, để các cách lưu không tự triển khai nghiệp vụ khác nhau.
+
+`viewer-summary.ts` tính tiến độ cá nhân từ snapshot của bác sĩ: vẽ/sửa là nháp, quyết định approved hoặc rejected mới tính đã đánh giá. Sửa khung, mô tả hoặc nhãn sau khi chốt sẽ mở lại nháp; ghi thêm nhận xét giữ quyết định hiện có. Một hay nhiều bbox không đủ để suy ra bác sĩ đã vẽ xong, nên bác sĩ hoàn tất cả ca bằng một thao tác.
+
+Danh sách reviewer dùng `reviewer-cases.repository.ts`: gom review theo user trong PostgreSQL, lọc và phân trang tại database, trả một trang cùng thống kê cá nhân trong cùng câu truy vấn. Chi tiết ca và response sau ghi dùng cùng phạm vi cá nhân; dữ liệu đồng thuận vẫn lưu riêng để đối soát. Các mutation dùng chung scope và lifecycle ghi: phản hồi hoặc lỗi của lần lưu trước giữ nguyên chỉnh sửa optimistic mới đang chờ, sau hàng đợi tải lại ca hiện tại và danh sách để đối chiếu dữ liệu server. Danh sách còn tải lại khi focus cửa sổ và mỗi 30 giây.
+
+`ReviewProgress` trên header căn giữa tổng finding, finding bất thường (gồm nghi ngờ), BBox bác sĩ và BBox AI. Tổng finding có cỡ chữ ngang các số thống kê khác. BBox bác sĩ thuộc người đang đăng nhập; BBox AI đếm phần tử `predicted_boxes` của các model theo bộ lọc, dùng chung điều kiện model với thống kê database. Thanh tiến độ đặt dưới nhóm số liệu. Sidebar trái chỉ có ô tìm kiếm và bốn badge Tất cả / Chưa làm / Đang làm / Hoàn tất; số ca và phân trang nằm ở chân danh sách.
 
 Thống kê tổng dùng `'use cache'` của Next.js: revalidate sau 10 giây, expire sau 60 giây; API ghi thành công làm hết hạn tag thống kê. Chi tiết ca và review riêng của bác sĩ không nằm trong shared server cache. Client dùng chung query options cho đọc/prefetch, prefetch ở mức ưu tiên thấp và tái sử dụng cache trong phiên.
 
