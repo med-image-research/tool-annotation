@@ -1,0 +1,125 @@
+# Cấu trúc ứng dụng
+
+ViX-Ray là một modular monolith trong một context: rà soát và annotate phim X-quang. Login, ca chụp, đánh giá và gợi ý model cùng triển khai trong một ứng dụng Next.js.
+
+| Phần             | Trách nhiệm                                                                                                   |
+| ---------------- | ------------------------------------------------------------------------------------------------------------- |
+| `src/domain`     | Quy tắc bbox, chuyển trạng thái review, snapshot, consensus và thống kê; không phụ thuộc UI hoặc database     |
+| `src/shared`     | Chuẩn hóa dữ liệu dùng chung giữa ứng dụng và script import                                                   |
+| `src/server`     | Các module theo chức năng; service điều phối nghiệp vụ, repository thực hiện truy vấn, adapter JSON cho local |
+| `src/app/api`    | Xác thực phiên, kiểm tra đầu vào và chuyển yêu cầu đến service                                                |
+| `src/client`     | Gọi HTTP API, mã hóa tham số và chuẩn hóa lỗi; không phụ thuộc React hoặc persistence                         |
+| `src/hooks`      | Tương tác, query cache, optimistic update và rollback                                                         |
+| `src/components` | Server Component ghép trang/nạp dữ liệu; Client Component hiển thị và xử lý tương tác                         |
+
+## Domain, tiện ích và test
+
+```text
+src/domain/
+├── auth/           # Chuẩn hóa tên và định danh bác sĩ
+├── annotations/    # Hình học bbox, kéo/resize, lịch sử khung
+├── cases/          # Thống kê và điều kiện xác nhận ca
+├── findings/       # Nhãn, patch, review, snapshot và consensus
+└── inferences/     # Lọc model và quy tắc hiển thị gợi ý
+
+src/lib/
+├── types/          # Kiểu dữ liệu auth, geometry, findings, cases, inferences, API
+├── canvas/         # Kiểu chọn khung, công cụ và theme màu
+├── browser/        # Ranh giới phím tắt và control bàn phím
+├── csv/            # Xuất finding ra CSV
+├── images/         # URL ảnh/CDN
+└── format/         # Định dạng số và confidence
+
+tests/
+├── architecture/   # Cấu trúc thư mục, hướng phụ thuộc, vòng lặp import
+├── annotations/    # Bbox và lịch sử khung
+├── auth/           # Định danh, đăng nhập, phiên và storage bác sĩ
+├── cases/          # Danh sách, thống kê và xác nhận ca
+├── findings/       # Review, snapshot, service và persistence finding
+├── client/         # HTTP client, cache và prefetch
+├── images/         # Phục vụ ảnh
+├── imports/        # Seed CSV, import model và đồng bộ ảnh
+├── persistence/    # Local store và mapper
+├── shared/         # Parser dùng chung
+├── fixtures/       # Dữ liệu test
+└── helpers/        # Công cụ nạp source
+```
+
+Import trực tiếp module cần dùng, không có barrel gom toàn bộ domain hay kiểu dữ liệu. `lib/types` chỉ phụ thuộc các module kiểu dữ liệu khác. Kiểu hình học, model và payload API có nơi riêng; không lặp lại khai báo trong component/service.
+
+`pnpm test` dùng glob `tests/**/*.test.mjs` để chạy toàn bộ test trong thư mục con. Test kiến trúc bảo vệ cấu trúc này và kiểm tra CSS trong domain theo đệ quy. Fixture và helper dùng chung được tách khỏi các test chức năng.
+
+## UI và client
+
+```text
+src/components/
+├── auth/           # Login và nền trang đăng nhập
+├── workstation/    # Ghép màn hình, header, tiến độ, phím tắt
+├── canvas/         # Ảnh, overlay, công cụ vẽ, model
+├── findings/       # Finding, nhận xét, chỉnh sửa
+├── sidebar/        # Danh sách ca
+├── ui/             # Control dùng chung, TextField, resize divider
+└── providers/      # QueryClient và hỗ trợ trình duyệt
+
+src/hooks/
+├── canvas/         # Viewport, preview khi kéo, lịch sử bbox
+├── queries/        # Query options, cache, optimistic update, rollback
+├── workstation/    # Điều hướng và thao tác nghiệp vụ trên màn hình
+└── ui/             # Theme, toolbar, hỗ trợ native overlay
+```
+
+Luồng trình duyệt: **component → hook/client API → HTTP**. `src/client` tập trung request/response và lỗi API. Component không gọi `fetch` trực tiếp; hooks không phụ thuộc component hoặc persistence. `lib` chứa kiểu dữ liệu và tiện ích nhỏ dùng chung.
+
+Preview di chuyển/resize bbox nằm trong state của canvas; query cache chỉ cập nhật khi thả chuột. Undo/Redo lưu cả tọa độ và confidence, không làm lệch điểm số khi xóa hoặc dùng khung AI. Các ô nhập dùng chung `TextField`; textarea có nhiều dòng, cuộn và cỡ chữ phù hợp màn hình.
+
+## Server
+
+```text
+src/server/
+├── auth/
+│   ├── auth.service.ts
+│   └── persistence/doctors.repository.ts
+├── cases/
+│   ├── cases.service.ts
+│   ├── case-verification.service.ts
+│   ├── dataset-stats.cache.ts
+│   └── persistence/
+│       ├── cases.repository.ts
+│       ├── cases.filters.ts
+│       ├── case-summaries.repository.ts
+│       └── dataset-stats.repository.ts
+├── findings/
+│   ├── findings.service.ts
+│   └── persistence/
+│       ├── findings.repository.ts
+│       └── reviews.repository.ts
+├── images/
+│   ├── images.service.ts
+│   └── persistence/image-files.repository.ts
+└── persistence/
+    ├── storage.ts
+    ├── postgres/mappers.ts
+    └── local/
+        ├── local-store.ts
+        └── local-store.persistence.ts
+```
+
+`auth` quản lý danh tính và phiên; `cases` đọc danh sách/chi tiết, thống kê và điều phối xác nhận ca; `findings` cập nhật finding và lưu snapshot review. Repository nằm cạnh chức năng sử dụng nó. Phần persistence chung chỉ chứa lựa chọn storage, ánh xạ PostgreSQL và adapter JSON local. Schema và kết nối Drizzle ở `src/db`.
+
+Luồng gọi: **API hoặc Server Component → service → domain/repository**. Service không viết SQL hoặc thao tác file. Repository chuyển dữ liệu giữa PostgreSQL và kiểu dữ liệu ứng dụng; không phụ thuộc HTTP, service hay cache Next.js. `dataset-stats.cache.ts` quản lý chính sách cache và invalidation cho API.
+
+Các chức năng cùng một context review X-quang nên được phép dùng chung repository bằng import tường minh: xác nhận ca dùng finding/review, cập nhật finding tính lại thống kê ca. Không thêm DI container, interface cho từng hàm hoặc barrel gom mọi export.
+
+Client chỉ gọi API; không import database hoặc server service. Domain và shared không gọi HTTP, React hoặc SQL. `tests/architecture/boundaries.test.mjs` bảo vệ các ranh giới trên và phát hiện vòng lặp import trong CI.
+
+`WorkstationPage` là Server Component dùng chung cho `/` và `/case/[imageId]`, có `Suspense` và kiểm tra session. Khi biết mã ca, danh sách và chi tiết được tải song song. Test ranh giới client lần theo import từ các entry có `'use client'`, phù hợp với cách Next.js phân chia Server/Client Components.
+
+API danh sách ca, chi tiết ca và export yêu cầu session trước khi đọc dữ liệu. Ảnh được phục vụ qua service/repository riêng; lỗi file thật trả 500, chỉ file không tồn tại mới trả 404.
+
+`finding-updates.ts` dùng chung cho cập nhật optimistic, lưu local và cập nhật của reviewer trong PostgreSQL. `review-snapshots.ts` tạo snapshot cho cả đánh giá từng finding và xác nhận cả ca. Service dùng cùng quy tắc này trước khi ghi, để các cách lưu không tự triển khai nghiệp vụ khác nhau.
+
+Thống kê tổng dùng `'use cache'` của Next.js: revalidate sau 10 giây, expire sau 60 giây; API ghi thành công làm hết hạn tag thống kê. Chi tiết ca và review riêng của bác sĩ không nằm trong shared server cache. Client dùng chung query options cho đọc/prefetch, prefetch ở mức ưu tiên thấp và tái sử dụng cache trong phiên.
+
+PostgreSQL là nơi lưu dùng chung khi triển khai. JSON local phù hợp một Node process; không dùng làm storage trên Vercel. Migration database chạy riêng, không tự động chạy khi deploy.
+
+`src/shared/cleaned-dataset.mjs` và `abnormality.mjs` là nguồn parser/chuẩn hóa nhãn dùng chung cho local storage và CLI. Script seed chỉ chèn bản ghi còn thiếu; không drop bảng hoặc ghi đè nhãn, bbox, nhận xét và thống kê đã lưu. Schema cũ cần migration riêng trước khi nạp.

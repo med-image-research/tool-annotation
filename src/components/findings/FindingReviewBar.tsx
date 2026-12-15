@@ -7,18 +7,23 @@ import {
   MessageSquareText,
   XCircle,
 } from 'lucide-react';
-import { isFindingMissingRequiredBoxes } from '@/domain/finding-review';
-import { isAdjudicatorUser } from '@/domain/consensus';
-import type { AuthUser, FindingReview, ReferenceFinding } from '@/lib/types';
+import { isFindingMissingRequiredBoxes } from '@/domain/findings/finding-review';
+import { isAdjudicatorUser } from '@/domain/findings/consensus';
+import type { AuthUser } from '@/lib/types/auth';
+import type { FindingReview, ReferenceFinding } from '@/lib/types/findings';
 import { FindingReviewActions } from './FindingReviewActions';
 import { FindingReviewComparison } from './FindingReviewComparison';
+import { TextField } from '../ui/TextField';
 
 interface FindingReviewBarProps {
   finding: ReferenceFinding;
   currentUser: AuthUser | null;
   noteExpanded: boolean;
   showReopenAction?: boolean;
-  onReview: (decision: 'approved' | 'rejected' | 'draft', isFinalResolution?: boolean) => void;
+  onReview: (
+    decision: 'approved' | 'rejected' | 'draft',
+    isFinalResolution?: boolean
+  ) => void;
   onAdoptReview: (review: FindingReview) => void;
   onToggleNote: () => void;
   onUpdateNote: (note: string) => void;
@@ -38,11 +43,17 @@ export function FindingReviewBar({
   const [bboxWarning, setBboxWarning] = useState(false);
 
   const reviews = finding.reviews ?? [];
-  const r1 = reviews.find((r) => r.reviewerSlot === 1);
-  const r2 = reviews.find((r) => r.reviewerSlot === 2);
+  const independentReviews = reviews.filter(
+    (review) => review.reviewerSlot !== 3 && !review.isFinalResolution
+  );
+  const [r1, r2] = independentReviews;
   const r3 = reviews.find((r) => r.reviewerSlot === 3 || r.isFinalResolution);
-  const myReview = currentUser ? reviews.find((r) => r.userId === currentUser.id) : undefined;
+  const myReview = currentUser
+    ? reviews.find((r) => r.userId === currentUser.id)
+    : undefined;
   const isAdjudicator = isAdjudicatorUser(currentUser);
+  const showReviewActions =
+    isAdjudicator || finding.abnormalityStatus === 'normal';
   const isConflict = finding.consensusStatus === 'conflict';
   const isAgreed = finding.consensusStatus === 'agreed';
   const showNoteInput = noteExpanded || finding.doctorNote.trim().length > 0;
@@ -80,7 +91,9 @@ export function FindingReviewBar({
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
             )}
             <span className="font-medium truncate">
-              {agreedRejected ? 'BS 1 & BS 2: Không đồng ý' : 'BS 1 & BS 2: Đồng ý'}
+              {agreedRejected
+                ? 'Các bác sĩ: Không đồng ý'
+                : 'Các bác sĩ: Đồng ý'}
             </span>
           </div>
           <button
@@ -94,19 +107,20 @@ export function FindingReviewBar({
       )}
 
       {isAdjudicator && isConflict && r1 && r2 && (
-        <FindingReviewComparison r1={r1} r2={r2} onAdoptReview={onAdoptReview} />
+        <FindingReviewComparison
+          r1={r1}
+          r2={r2}
+          onAdoptReview={onAdoptReview}
+        />
       )}
 
-      {(!isAdjudicator || (!isAgreed && !isConflict)) && (r1 || r2 || r3) && (
+      {isAdjudicator && !isAgreed && !isConflict && reviews.length > 0 && (
         <div className="rounded-lg bg-[var(--bg-subpanel)] border border-[var(--border-main)] px-2.5 py-1.5 space-y-1 text-[10.5px]">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[var(--text-muted)]">Đánh giá:</span>
-            {[
-              { label: 'BS 1', rev: r1 },
-              { label: 'BS 2', rev: r2 },
-            ].map(({ label, rev }) => (
+            {independentReviews.map((rev) => (
               <span
-                key={label}
+                key={rev.userId}
                 className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border font-mono ${
                   !rev
                     ? 'bg-[var(--bg-control)] text-[var(--text-muted)] border-[var(--border-main)]'
@@ -115,7 +129,7 @@ export function FindingReviewBar({
                       : 'bg-rose-500/12 text-rose-700 dark:text-rose-300 border-rose-500/30'
                 }`}
               >
-                {label}:{' '}
+                {rev.displayName}:{' '}
                 {rev && rev.decision !== 'draft'
                   ? rev.decision === 'approved'
                     ? 'Xác nhận'
@@ -153,15 +167,17 @@ export function FindingReviewBar({
           className="pt-1.5 border-t border-[var(--border-main)] flex items-center gap-1.5"
           onClick={(e) => e.stopPropagation()}
         >
-          <FindingReviewActions
-            isAdjudicator={isAdjudicator}
-            decision={viewerReview?.decision}
-            onApprove={() => handleConfirmApproved(isAdjudicator)}
-            onReject={() => {
-              setBboxWarning(false);
-              onReview('rejected', isAdjudicator);
-            }}
-          />
+          {showReviewActions && (
+            <FindingReviewActions
+              isAdjudicator={isAdjudicator}
+              decision={viewerReview?.decision}
+              onApprove={() => handleConfirmApproved(isAdjudicator)}
+              onReject={() => {
+                setBboxWarning(false);
+                onReview('rejected', isAdjudicator);
+              }}
+            />
+          )}
           {isAdjudicator && (agreedApproved || agreedRejected) && (
             <button
               type="button"
@@ -175,14 +191,21 @@ export function FindingReviewBar({
           <button
             type="button"
             onClick={onToggleNote}
-            title="Ghi chú bác sĩ"
-            className={`h-7 w-7 rounded-lg border flex items-center justify-center transition-colors shrink-0 ${
+            title="Nhận xét của bác sĩ"
+            aria-label="Nhận xét"
+            aria-expanded={showNoteInput}
+            className={`rounded-lg border flex items-center justify-center transition-colors shrink-0 ${
+              showReviewActions
+                ? 'h-7 w-7'
+                : 'w-full min-h-11 gap-2 px-3 py-2 text-xs font-medium'
+            } ${
               showNoteInput
                 ? 'bg-[var(--accent-bg)] border-[var(--accent-border)] text-[var(--accent-text)]'
                 : 'bg-[var(--bg-control)] border-[var(--border-main)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
-            <MessageSquareText className="w-3.5 h-3.5" />
+            <MessageSquareText aria-hidden="true" className="w-4 h-4" />
+            {!showReviewActions && <span>Nhận xét</span>}
           </button>
         </div>
       )}
@@ -194,16 +217,22 @@ export function FindingReviewBar({
         >
           <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
           <span>
-            Ca bất thường chưa có BBox ground-truth. Hãy bấm <strong>Dùng</strong> hoặc kéo/vẽ BBox trước khi xác nhận (hoặc chọn <strong>Không đồng ý</strong> nếu mô tả sai).
+            Finding này cần khung tổn thương. Hãy bấm{' '}
+            <strong>Dùng khung</strong> hoặc vẽ khung trước khi xác nhận (hoặc
+            chọn <strong>Không đồng ý</strong> nếu mô tả sai).
           </span>
         </div>
       )}
 
       {showNoteInput && (
         <div onClick={(e) => e.stopPropagation()}>
-          <input
-            type="text"
-            key={`${finding.id}-${finding.doctorNote}`}
+          <TextField
+            as="textarea"
+            rows={4}
+            name="doctorNote"
+            aria-label={`Nhận xét cho ${finding.rfLabel}`}
+            aria-describedby={`doctor-note-help-${finding.id}`}
+            key={finding.id}
             defaultValue={finding.doctorNote}
             onBlur={(e) => {
               if (e.target.value !== finding.doctorNote) {
@@ -211,13 +240,20 @@ export function FindingReviewBar({
               }
             }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === 'Escape') {
+              if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229)
+                return;
+              if (e.key === 'Escape') {
                 e.currentTarget.blur();
               }
             }}
-            placeholder="Ghi chú cho finding này..."
-            className="w-full h-8 px-2.5 rounded-md bg-[var(--bg-subpanel)] border border-[var(--border-main)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-sky-500/60"
+            placeholder="Nhập nhận xét của bác sĩ..."
           />
+          <p
+            id={`doctor-note-help-${finding.id}`}
+            className="mt-1 text-[11px] text-[var(--text-muted)]"
+          >
+            Enter để xuống dòng. Tự lưu khi rời ô.
+          </p>
         </div>
       )}
     </>

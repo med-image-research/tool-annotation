@@ -1,10 +1,14 @@
+import { getSessionUser } from '@/server/auth/auth.service';
 import { connection } from 'next/server';
-import { serializeFindingsToCsv } from '@/lib/csv-export';
-import { getAllFindingsForExport } from '@/server/findings.service';
+import { serializeFindingsToCsv } from '@/lib/csv/findings-export';
+import { getAllFindingsForExport } from '@/server/findings/findings.service';
 
 export async function GET() {
   await connection();
   try {
+    const user = await getSessionUser();
+    if (!user)
+      return Response.json({ error: 'Vui lòng đăng nhập.' }, { status: 401 });
     const findings = await getAllFindingsForExport();
     const csv = serializeFindingsToCsv(findings);
     const stamp = new Date().toISOString().slice(0, 10);

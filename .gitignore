@@ -32,6 +32,7 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -43,3 +44,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+/data/*-store.json
+/data/*-store.json.tmp
+/.artifacts/
+
+# Downloaded guidance corpus; keep the skill entry and lockfile.
+/.agents/skills/modern-web-guidance/guides/

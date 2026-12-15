@@ -2,10 +2,12 @@
 
 import { useMemo } from 'react';
 import { Check } from 'lucide-react';
-import { getInferenceModelTheme } from '@/lib/colors';
+import { getInferenceModelTheme } from '@/lib/canvas/themes';
 import { CanvasBoxLabel } from './CanvasBoxLabel';
-import type { CanvasTool, SelectedAiBoxRef } from '@/lib/canvas-types';
-import type { BoundingBox, ModelInference, ReferenceFinding } from '@/lib/types';
+import type { CanvasTool, SelectedAiBoxRef } from '@/lib/canvas/types';
+import type { BoundingBox } from '@/lib/types/geometry';
+import type { ModelInference } from '@/lib/types/inferences';
+import type { ReferenceFinding } from '@/lib/types/findings';
 
 export interface CanvasInferenceBoxesProps {
   activeFinding: ReferenceFinding | null;
@@ -31,7 +33,8 @@ export function CanvasInferenceBoxes({
   const modelRanks = useMemo(() => {
     const ranks = new Map<string, number>();
     for (const inference of visibleInferences) {
-      if (!ranks.has(inference.modelName)) ranks.set(inference.modelName, ranks.size);
+      if (!ranks.has(inference.modelName))
+        ranks.set(inference.modelName, ranks.size);
     }
     return ranks;
   }, [visibleInferences]);
@@ -54,6 +57,9 @@ export function CanvasInferenceBoxes({
           return (
             <div
               key={`inf-${inf.id}-${bIdx}`}
+              data-finding-id={inf.findingId}
+              data-box-source={inf.modelName}
+              data-selected={isAiSelected}
               onPointerDown={(e) => {
                 if (effectiveTool !== 'select' || e.button !== 0) return;
                 e.stopPropagation();
@@ -65,14 +71,15 @@ export function CanvasInferenceBoxes({
                 width: `${(x2 - x1) * 100}%`,
                 height: `${(y2 - y1) * 100}%`,
                 borderColor: theme.hex,
-                backgroundColor: theme.fill,
+                borderStyle: theme.borderStyle,
+                borderWidth:
+                  isAiSelected || theme.borderStyle === 'double' ? 3 : 2,
+                backgroundColor: isAiSelected ? theme.fill : 'transparent',
                 boxShadow: isAiSelected
-                  ? '0 0 0 1px #ffffff, 0 0 16px rgba(0,0,0,0.65)'
+                  ? '0 0 0 2px #ffffff, 0 0 0 4px rgba(0,0,0,0.8)'
                   : undefined,
               }}
-              className={`absolute border-2 ${
-                placeBottom ? 'border-dotted' : 'border-dashed'
-              } ${
+              className={`absolute ${
                 effectiveTool === 'select'
                   ? 'pointer-events-auto cursor-pointer'
                   : 'pointer-events-none'
@@ -99,10 +106,10 @@ export function CanvasInferenceBoxes({
                         onApplyAiBox(pb.box, aiScore);
                       }}
                       title="Chọn BBox này làm annotation để chỉnh sửa & lưu"
-                      className="ml-0.5 px-1 py-0.5 rounded bg-black/25 hover:bg-black/40 text-white inline-flex items-center gap-0.5"
+                      className="ml-1 min-h-7 px-2 py-1 rounded bg-black/25 hover:bg-black/40 text-white inline-flex items-center gap-0.5"
                     >
                       <Check className="w-2.5 h-2.5" />
-                      <span>Dùng</span>
+                      <span>Dùng khung</span>
                     </button>
                   )}
                 </CanvasBoxLabel>

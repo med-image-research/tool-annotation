@@ -1,6 +1,6 @@
 'use client';
 
-import type { FindingReview } from '@/lib/types';
+import type { FindingReview } from '@/lib/types/findings';
 
 interface FindingReviewComparisonProps {
   r1: FindingReview;
@@ -8,21 +8,27 @@ interface FindingReviewComparisonProps {
   onAdoptReview: (review: FindingReview) => void;
 }
 
-export function FindingReviewComparison({ r1, r2, onAdoptReview }: FindingReviewComparisonProps) {
+export function FindingReviewComparison({
+  r1,
+  r2,
+  onAdoptReview,
+}: FindingReviewComparisonProps) {
   return (
     <div
       className="rounded-xl bg-amber-500/8 border border-amber-500/35 p-2.5 space-y-2 text-[11px]"
       onClick={(e) => e.stopPropagation()}
     >
       <div className="font-semibold text-amber-700 dark:text-amber-300 flex items-center justify-between">
-        <span>So sánh quan điểm BS 1 &amp; BS 2</span>
-        <span className="text-[10px] font-normal opacity-80">Chọn phương án chốt</span>
+        <span>So sánh đánh giá</span>
+        <span className="text-[10px] font-normal opacity-80">
+          Chọn phương án chốt
+        </span>
       </div>
 
       <div className="grid grid-cols-1 gap-1.5">
         {[
-          { slotLabel: 'Bác sĩ 1', rev: r1 },
-          { slotLabel: 'Bác sĩ 2', rev: r2 },
+          { slotLabel: r1.displayName, rev: r1 },
+          { slotLabel: r2.displayName, rev: r2 },
         ].map(({ slotLabel, rev }) => {
           const approved = rev.decision === 'approved';
           return (
@@ -54,7 +60,7 @@ export function FindingReviewComparison({ r1, r2, onAdoptReview }: FindingReview
                   onClick={() => onAdoptReview(rev)}
                   className="px-2 py-0.5 rounded-md text-[10.5px] font-semibold bg-sky-600 hover:bg-sky-500 text-white transition-colors"
                 >
-                  Chọn theo {slotLabel === 'Bác sĩ 1' ? 'BS 1' : 'BS 2'}
+                  Chọn theo {slotLabel}
                 </button>
               </div>
 

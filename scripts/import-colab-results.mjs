@@ -2,8 +2,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { neon } from '@neondatabase/serverless';
 import { loadEnvVar } from './lib/env.mjs';
-import { parseInferenceRuns, prepareColabResults } from './lib/colab-results.mjs';
-import { importInferenceRuns, replaceModelInferences } from './lib/inference-import.repository.mjs';
+import { prepareColabResults } from './lib/colab-results.mjs';
+import { replaceModelInferences } from './lib/inference-import.repository.mjs';
 
 function parseArgs(argv) {
   let inputFile = null;
@@ -16,7 +16,8 @@ function parseArgs(argv) {
       replaceByModel = true;
     } else if (arg === '--model') {
       modelName = argv[i + 1] ?? null;
-      if (!modelName || modelName.startsWith('--')) throw new Error('Missing value for --model');
+      if (!modelName || modelName.startsWith('--'))
+        throw new Error('Missing value for --model');
       i++;
     } else if (arg.startsWith('--model=')) {
       modelName = arg.slice('--model='.length);
@@ -27,14 +28,18 @@ function parseArgs(argv) {
     }
   }
 
-  if (modelName !== null && !modelName.trim()) throw new Error('Missing value for --model');
-  if (replaceByModel && !modelName) throw new Error('--replace-model requires --model');
+  if (modelName !== null && !modelName.trim())
+    throw new Error('Missing value for --model');
+  if (replaceByModel && !modelName)
+    throw new Error('--replace-model requires --model');
 
   return { inputFile, modelName, replaceByModel };
 }
 
 async function main() {
-  const { inputFile, modelName, replaceByModel } = parseArgs(process.argv.slice(2));
+  const { inputFile, modelName, replaceByModel } = parseArgs(
+    process.argv.slice(2)
+  );
   if (!inputFile) {
     throw new Error(
       'Usage: node scripts/import-colab-results.mjs <path-to-json-or-jsonl> [--model <modelName>] [--replace-model]'
@@ -47,12 +52,11 @@ async function main() {
   const sql = neon(databaseUrl);
 
   if (absPath.toLowerCase().endsWith('.jsonl') || !raw.trim().startsWith('[')) {
-    if (replaceByModel) throw new Error('--replace-model only applies to inference result JSON');
-    const runs = parseInferenceRuns(raw, { modelName });
-    if (modelName && runs.length === 0) throw new Error(`No runs found for ${modelName}`);
-    const count = await importInferenceRuns(sql, runs);
-    console.log(JSON.stringify({ importedRuns: count, modelName }));
-    return;
+    if (replaceByModel)
+      throw new Error('--replace-model only applies to inference result JSON');
+    throw new Error(
+      'Execution logs are no longer stored. Import prediction JSON instead.'
+    );
   }
 
   const items = JSON.parse(raw);
@@ -61,10 +65,16 @@ async function main() {
     SELECT id, image_id, finding_text, original_finding_text
     FROM reference_findings
   `;
-  const { rows, batchModelPairs, stats } = prepareColabResults(items, rfRows, defaultBatchId, {
-    modelName,
-  });
-  if (modelName && rows.length === 0) throw new Error(`No inference rows found for ${modelName}`);
+  const { rows, batchModelPairs, stats } = prepareColabResults(
+    items,
+    rfRows,
+    defaultBatchId,
+    {
+      modelName,
+    }
+  );
+  if (modelName && rows.length === 0)
+    throw new Error(`No inference rows found for ${modelName}`);
   await replaceModelInferences(sql, rows, batchModelPairs, { replaceByModel });
   console.log(
     JSON.stringify({

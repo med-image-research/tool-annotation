@@ -2,20 +2,21 @@
 
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { Trash2 } from 'lucide-react';
-import type { ResizeHandle } from '@/domain/bbox';
-import {
-  getFindingColor,
-  type FindingColor,
-} from '@/lib/colors';
+import type { ResizeHandle } from '@/domain/annotations/bbox';
+import { DOCTOR_BOX_THEME, type DoctorBoxTheme } from '@/lib/canvas/themes';
 import { BoxResizeHandles } from './BoxResizeHandles';
-import { CanvasInferenceBoxes, type CanvasInferenceBoxesProps } from './CanvasInferenceBoxes';
+import {
+  CanvasInferenceBoxes,
+  type CanvasInferenceBoxesProps,
+} from './CanvasInferenceBoxes';
 import { CanvasBoxLabel } from './CanvasBoxLabel';
-import type { BoundingBox, ReferenceFinding } from '@/lib/types';
-import type { SelectedBoxRef } from '@/lib/canvas-types';
+import type { BoundingBox } from '@/lib/types/geometry';
+import type { ReferenceFinding } from '@/lib/types/findings';
+import type { SelectedBoxRef } from '@/lib/canvas/types';
 
 interface CanvasBoxesOverlayProps extends CanvasInferenceBoxesProps {
   visibleFindings: ReferenceFinding[];
-  activeColor: FindingColor;
+  activeColor: DoctorBoxTheme;
   selectedBox: SelectedBoxRef | null;
   drawPreviewBox: BoundingBox | null;
   onStartMoveBox: (
@@ -54,7 +55,7 @@ export function CanvasBoxesOverlay({
   return (
     <>
       {visibleFindings.map((f) => {
-        const color = getFindingColor(f.rfIndex);
+        const color = DOCTOR_BOX_THEME;
         const isActiveFinding = f.id === activeFinding?.id;
 
         return f.boxes.map((b, bIdx) => {
@@ -64,6 +65,9 @@ export function CanvasBoxesOverlay({
           return (
             <div
               key={`${f.id}-box-${bIdx}`}
+              data-finding-id={f.id}
+              data-box-source="doctor"
+              data-selected={isSelected}
               onPointerDown={(e) => onStartMoveBox(e, f.id, bIdx, b)}
               style={{
                 left: `${b[0] * 100}%`,
@@ -77,10 +81,10 @@ export function CanvasBoxesOverlay({
                     ? color.fill
                     : 'transparent',
                 boxShadow: isSelected
-                  ? '0 0 0 1px #ffffff, 0 0 16px rgba(0,0,0,0.65)'
+                  ? '0 0 0 2px #ffffff, 0 0 0 4px rgba(0,0,0,0.8)'
                   : undefined,
               }}
-              className={`absolute border-2 transition-colors ${
+              className={`absolute border-solid ${isSelected ? 'border-[3px]' : 'border-2'} transition-colors ${
                 effectiveTool === 'select'
                   ? 'cursor-move pointer-events-auto'
                   : 'pointer-events-none'
@@ -89,7 +93,8 @@ export function CanvasBoxesOverlay({
               {(showLabels || isSelected) && (
                 <CanvasBoxLabel
                   box={b}
-                  label={f.rfLabel}
+                  label="Bác sĩ"
+                  detail={f.rfLabel}
                   color={color.hex}
                   confidence={f.boxScores?.[bIdx]}
                 >
@@ -111,12 +116,14 @@ export function CanvasBoxesOverlay({
                 </CanvasBoxLabel>
               )}
 
-              {isSelected &&
-                effectiveTool === 'select' &&
+              {isSelected && effectiveTool === 'select' && (
                 <BoxResizeHandles
                   color={color.hex}
-                  onResize={(event, handle) => onStartResizeBox(event, f.id, bIdx, handle, b)}
-                />}
+                  onResize={(event, handle) =>
+                    onStartResizeBox(event, f.id, bIdx, handle, b)
+                  }
+                />
+              )}
             </div>
           );
         });
@@ -145,14 +152,12 @@ export function CanvasBoxesOverlay({
           }}
           className="absolute border-2 border-dashed pointer-events-none z-30"
         >
-          <div
-            style={{ backgroundColor: activeColor.hex, color: '#ffffff' }}
-            className="absolute -top-5 left-0 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold whitespace-nowrap"
-          >
-            {activeFinding?.rfLabel} ·{' '}
-            {Math.round((drawPreviewBox[2] - drawPreviewBox[0]) * 100)}% ×{' '}
-            {Math.round((drawPreviewBox[3] - drawPreviewBox[1]) * 100)}%
-          </div>
+          <CanvasBoxLabel
+            box={drawPreviewBox}
+            label={activeFinding?.rfLabel ?? ''}
+            color={activeColor.hex}
+            detail={`${Math.round((drawPreviewBox[2] - drawPreviewBox[0]) * 100)}% × ${Math.round((drawPreviewBox[3] - drawPreviewBox[1]) * 100)}%`}
+          />
         </div>
       )}
     </>

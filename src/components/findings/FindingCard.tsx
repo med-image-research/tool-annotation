@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -8,17 +8,16 @@ import {
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
-import { isAbnormalFocus } from '@/domain/abnormality';
-import { isAdjudicatorUser, isFindingRejectedByViewer } from '@/domain/consensus';
-import { filterInferencesByModel } from '@/domain/inferences';
-import { getFindingColor } from '@/lib/colors';
-import type {
-  AuthUser,
-  FindingReview,
-  ModelInference,
-  ReferenceFinding,
-} from '@/lib/types';
-import type { SelectedBoxRef } from '@/lib/canvas-types';
+import { isAbnormalFocus } from '@/domain/findings/abnormality';
+import {
+  isAdjudicatorUser,
+  isFindingRejectedByViewer,
+} from '@/domain/findings/consensus';
+import { filterInferencesByModel } from '@/domain/inferences/inferences';
+import type { AuthUser } from '@/lib/types/auth';
+import type { FindingReview, ReferenceFinding } from '@/lib/types/findings';
+import type { ModelInference } from '@/lib/types/inferences';
+import type { SelectedBoxRef } from '@/lib/canvas/types';
 import { AbnormalityBadge } from '../ui/AbnormalityBadge';
 import { IconButton } from '../ui/IconButton';
 import { FindingBoxPills } from './FindingBoxPills';
@@ -34,16 +33,17 @@ interface FindingCardProps {
   selectedBox: SelectedBoxRef | null;
   inferences?: ModelInference[];
   modelFilter?: string;
-  hiddenInferenceIds: Set<number>;
   isDeleting?: boolean;
   onSelect: () => void;
   onSelectBox: (ref: SelectedBoxRef) => void;
   onStartDraw: () => void;
   onDeleteBox: (boxIndex: number) => void;
-  onToggleInferenceVisibility: (inferenceId: number) => void;
   onEditFindingText: (findingText: string, abnormalityTag: string) => void;
   onDeleteFinding: () => void;
-  onReview: (decision: 'approved' | 'rejected' | 'draft', isFinalResolution?: boolean) => void;
+  onReview: (
+    decision: 'approved' | 'rejected' | 'draft',
+    isFinalResolution?: boolean
+  ) => void;
   onAdoptReview: (review: FindingReview) => void;
   onToggleNote: () => void;
   onUpdateNote: (note: string) => void;
@@ -58,13 +58,11 @@ export const FindingCard = memo(function FindingCard({
   selectedBox,
   inferences = [],
   modelFilter = 'both',
-  hiddenInferenceIds,
   isDeleting = false,
   onSelect,
   onSelectBox,
   onStartDraw,
   onDeleteBox,
-  onToggleInferenceVisibility,
   onEditFindingText,
   onDeleteFinding,
   onReview,
@@ -73,9 +71,16 @@ export const FindingCard = memo(function FindingCard({
   onUpdateNote,
   onApplyInference,
 }: FindingCardProps) {
+  const cardRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!isActive) return;
+    const frame = window.requestAnimationFrame(() =>
+      cardRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    );
+    return () => window.cancelAnimationFrame(frame);
+  }, [isActive]);
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const color = getFindingColor(finding.rfIndex);
   const abnormal = isAbnormalFocus(finding.abnormalityStatus);
   const isVerified = finding.verificationStatus === 'verified';
   const isConflict = finding.consensusStatus === 'conflict';
@@ -89,10 +94,15 @@ export const FindingCard = memo(function FindingCard({
     () => filterInferencesByModel(inferences, modelFilter),
     [inferences, modelFilter]
   );
-  const hasInferenceControls = Boolean(onApplyInference && displayedInferences.length > 0);
+  const hasInferenceControls = Boolean(
+    onApplyInference && displayedInferences.length > 0
+  );
 
   return (
     <div
+      ref={cardRef}
+      data-finding-card={finding.id}
+      data-active={isActive}
       onClick={onSelect}
       className={`rounded-xl border transition-all cursor-pointer overflow-hidden ${
         isConflict
@@ -100,7 +110,7 @@ export const FindingCard = memo(function FindingCard({
           : isActive
             ? 'bg-[var(--bg-card-active)] border-[var(--accent-border)] shadow-sm'
             : abnormal
-              ? 'bg-[var(--bg-card)] border-rose-500/30 hover:border-rose-500/55'
+              ? 'bg-[var(--bg-card)] border-[var(--border-main)] hover:border-[var(--border-strong)]'
               : 'bg-[var(--bg-card)] border-[var(--border-main)] hover:border-[var(--border-strong)]'
       }`}
     >
@@ -108,8 +118,7 @@ export const FindingCard = memo(function FindingCard({
         <div
           className="w-1.5 shrink-0"
           style={{
-            backgroundColor: abnormal ? color.hex : '#10b981',
-            opacity: abnormal ? 1 : 0.45,
+            backgroundColor: isActive ? 'var(--accent-text)' : 'transparent',
           }}
         />
 
@@ -117,8 +126,8 @@ export const FindingCard = memo(function FindingCard({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center flex-wrap gap-1.5 min-w-0">
               <span
-                className="px-1.5 py-0.5 rounded font-mono text-[11px] font-bold shrink-0 text-white"
-                style={{ backgroundColor: color.hex }}
+                className="px-1.5 py-0.5 rounded font-mono text-[11px] font-bold shrink-0 text-[var(--bg-panel)]"
+                style={{ backgroundColor: 'var(--accent-text)' }}
               >
                 {finding.rfLabel}
               </span>
@@ -153,49 +162,54 @@ export const FindingCard = memo(function FindingCard({
               )}
             </div>
 
-            <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
-              <IconButton
-                onClick={() => {
-                  setConfirmDelete(false);
-                  setEditing(true);
-                }}
-                title="Chỉnh sửa nội dung Finding & nhãn"
+            {isActive && (
+              <div
+                className="flex items-center gap-1 shrink-0"
+                onClick={(e) => e.stopPropagation()}
               >
-                <Pencil className="w-3.5 h-3.5" />
-              </IconButton>
-
-              {confirmDelete ? (
-                <div className="inline-flex items-center gap-1 pl-1.5 pr-1 py-0.5 rounded-md bg-rose-500/12 border border-rose-500/35 text-[10.5px]">
-                  <button
-                    type="button"
-                    disabled={isDeleting}
-                    onClick={() => {
-                      onDeleteFinding();
-                      setConfirmDelete(false);
-                    }}
-                    className="px-1.5 py-0.5 rounded bg-rose-600 text-white font-semibold hover:bg-rose-500 disabled:opacity-50"
-                  >
-                    {isDeleting ? 'Đang xóa...' : 'Xóa'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isDeleting}
-                    onClick={() => setConfirmDelete(false)}
-                    className="px-1 py-0.5 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                  >
-                    Hủy
-                  </button>
-                </div>
-              ) : (
                 <IconButton
-                  tone="danger"
-                  onClick={() => setConfirmDelete(true)}
-                  title="Xóa Finding này"
+                  onClick={() => {
+                    setConfirmDelete(false);
+                    setEditing(true);
+                  }}
+                  title="Chỉnh sửa nội dung Finding & nhãn"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
+                  <Pencil className="w-3.5 h-3.5" />
                 </IconButton>
-              )}
-            </div>
+
+                {confirmDelete ? (
+                  <div className="inline-flex items-center gap-1 pl-1.5 pr-1 py-0.5 rounded-md bg-rose-500/12 border border-rose-500/35 text-[10.5px]">
+                    <button
+                      type="button"
+                      disabled={isDeleting}
+                      onClick={() => {
+                        onDeleteFinding();
+                        setConfirmDelete(false);
+                      }}
+                      className="px-1.5 py-0.5 rounded bg-rose-600 text-white font-semibold hover:bg-rose-500 disabled:opacity-50"
+                    >
+                      {isDeleting ? 'Đang xóa...' : 'Xóa'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isDeleting}
+                      onClick={() => setConfirmDelete(false)}
+                      className="px-1 py-0.5 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    >
+                      Hủy
+                    </button>
+                  </div>
+                ) : (
+                  <IconButton
+                    tone="danger"
+                    onClick={() => setConfirmDelete(true)}
+                    title="Xóa Finding này"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </IconButton>
+                )}
+              </div>
+            )}
           </div>
 
           {editing ? (
@@ -215,43 +229,53 @@ export const FindingCard = memo(function FindingCard({
             </p>
           )}
 
-          <FindingBoxPills
-            finding={finding}
-            color={color}
-            selectedBox={selectedBox}
-            hasInferences={hasInferenceControls}
-            onSelectFinding={onSelect}
-            onSelectBox={onSelectBox}
-            onStartDraw={onStartDraw}
-            onDeleteBox={onDeleteBox}
-          />
+          {isActive && (
+            <>
+              <FindingBoxPills
+                finding={finding}
+                selectedBox={selectedBox}
+                hasInferences={hasInferenceControls}
+                onSelectFinding={onSelect}
+                onSelectBox={onSelectBox}
+                onStartDraw={onStartDraw}
+                onDeleteBox={onDeleteBox}
+              />
 
-          {onApplyInference && (
-            <FindingInferencesBar
-              inferences={displayedInferences}
-              allowApply={finding.abnormalityStatus !== 'normal'}
-              appliedBoxes={finding.boxes}
-              rejectedByViewer={rejectedByViewer}
-              hiddenInferenceIds={hiddenInferenceIds}
-              onSelectFinding={onSelect}
-              onToggleInferenceVisibility={onToggleInferenceVisibility}
-              onApplyInference={onApplyInference}
-              onReopenFromReject={() =>
-                onReview('draft', isAdjudicatorUser(currentUser))
-              }
-            />
+              {onApplyInference && (
+                <FindingInferencesBar
+                  inferences={displayedInferences}
+                  allowApply={finding.abnormalityStatus !== 'normal'}
+                  appliedBoxes={finding.boxes}
+                  rejectedByViewer={rejectedByViewer}
+                  onSelectFinding={onSelect}
+                  onApplyInference={onApplyInference}
+                  onReopenFromReject={() =>
+                    onReview('draft', isAdjudicatorUser(currentUser))
+                  }
+                />
+              )}
+
+              <FindingReviewBar
+                finding={finding}
+                currentUser={currentUser}
+                noteExpanded={noteExpanded}
+                showReopenAction={!hasInferenceControls}
+                onReview={onReview}
+                onAdoptReview={onAdoptReview}
+                onToggleNote={onToggleNote}
+                onUpdateNote={onUpdateNote}
+              />
+            </>
           )}
-
-          <FindingReviewBar
-            finding={finding}
-            currentUser={currentUser}
-            noteExpanded={noteExpanded}
-            showReopenAction={!hasInferenceControls}
-            onReview={onReview}
-            onAdoptReview={onAdoptReview}
-            onToggleNote={onToggleNote}
-            onUpdateNote={onUpdateNote}
-          />
+          {!isActive && (
+            <button
+              type="button"
+              onClick={onSelect}
+              className="min-h-8 text-xs text-[var(--accent-text)]"
+            >
+              Chọn để đánh giá →
+            </button>
+          )}
         </div>
       </div>
     </div>

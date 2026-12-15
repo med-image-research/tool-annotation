@@ -58,7 +58,8 @@ export function parseCsvRows(content) {
 /** @param {string} content */
 export function getCsvImageIds(content) {
   const [headers, ...rows] = parseCsvRows(content);
-  const imageIdIndex = headers?.findIndex((name) => name.trim() === 'image_id') ?? -1;
+  const imageIdIndex =
+    headers?.findIndex((name) => name.trim() === 'image_id') ?? -1;
   if (imageIdIndex < 0) throw new Error('CSV is missing the image_id column');
 
   /** @type {Set<string>} */
@@ -73,4 +74,3 @@ export function getCsvImageIds(content) {
   }
   return [...imageIds];
 }
-

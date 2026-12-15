@@ -8,7 +8,8 @@ import path from 'node:path';
 dns.setDefaultResultOrder('ipv4first');
 
 const csvPath = path.join(process.cwd(), 'data', 'ViX-Ray_Cleaned_5400.csv');
-const sourceDir = await loadEnvVar('LOCAL_IMAGES_DIR') || path.resolve('..', '..', 'images');
+const sourceDir =
+  (await loadEnvVar('LOCAL_IMAGES_DIR')) || path.resolve('..', '..', 'images');
 const uploadAll = process.argv.includes('--all');
 const skipExisting = process.argv.includes('--skip-existing');
 const concurrency = Math.max(1, Number(process.env.UPLOAD_CONCURRENCY || 6));
@@ -31,7 +32,9 @@ async function getTargetFiles() {
     return entries.filter((name) => /\.(jpg|jpeg|png)$/i.test(name)).sort();
   }
   const csv = await fs.readFile(csvPath, 'utf-8');
-  return getCsvImageIds(csv).map((id) => `${id}.jpg`).sort();
+  return getCsvImageIds(csv)
+    .map((id) => `${id}.jpg`)
+    .sort();
 }
 
 async function fetchWithRetry(url, options, maxAttempts = 5) {
@@ -127,7 +130,9 @@ async function uploadBlob(base, query, fileName, existingSet) {
 async function main() {
   const sasUrl = await loadEnvVar('AZURE_UPLOAD_SAS_URL');
   if (!sasUrl) {
-    console.error('Missing AZURE_UPLOAD_SAS_URL environment variable (or in .env.local).');
+    console.error(
+      'Missing AZURE_UPLOAD_SAS_URL environment variable (or in .env.local).'
+    );
     process.exit(1);
   }
 
@@ -139,9 +144,13 @@ async function main() {
     console.log('Checking existing blobs on Azure...');
     existingSet = await listExistingBlobs(base, query);
     if (existingSet) {
-      console.log(`Found ${existingSet.size} existing blobs via List API (fast skip).`);
+      console.log(
+        `Found ${existingSet.size} existing blobs via List API (fast skip).`
+      );
     } else {
-      console.log('List permission unavailable on SAS token; falling back to per-file HEAD check.');
+      console.log(
+        'List permission unavailable on SAS token; falling back to per-file HEAD check.'
+      );
     }
   }
 
@@ -162,7 +171,9 @@ async function main() {
 
       const done = uploaded + skipped;
       if (done % 100 === 0 || done === files.length) {
-        console.log(`Progress: ${done}/${files.length} (uploaded: ${uploaded}, skipped: ${skipped})`);
+        console.log(
+          `Progress: ${done}/${files.length} (uploaded: ${uploaded}, skipped: ${skipped})`
+        );
       }
     }
   }

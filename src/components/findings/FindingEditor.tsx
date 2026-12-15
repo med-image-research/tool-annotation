@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { RotateCcw } from 'lucide-react';
-import { ABNORMALITY_OPTIONS } from '@/domain/abnormality';
+import { TextField } from '@/components/ui/TextField';
+import { ABNORMALITY_OPTIONS } from '@/domain/findings/abnormality';
 
 interface FindingEditorProps {
   initialText: string;
@@ -21,7 +22,9 @@ export function FindingEditor({
 }: FindingEditorProps) {
   const [draftText, setDraftText] = useState(initialText);
   const [draftTag, setDraftTag] = useState(initialTag);
-  const canRestore = Boolean(originalText && draftText.trim() !== originalText.trim());
+  const canRestore = Boolean(
+    originalText && draftText.trim() !== originalText.trim()
+  );
 
   const handleSave = () => {
     const trimmed = draftText.trim();
@@ -36,6 +39,7 @@ export function FindingEditor({
     <div className="space-y-2 pt-1" onClick={(e) => e.stopPropagation()}>
       <div className="flex items-center gap-2">
         <select
+          aria-label="Nhãn finding"
           value={draftTag}
           onChange={(e) => setDraftTag(e.target.value)}
           className="h-7 px-2 rounded-md bg-[var(--bg-subpanel)] border border-[var(--border-main)] text-[11px] font-medium text-[var(--text-primary)] focus:outline-none focus:border-sky-500"
@@ -59,11 +63,13 @@ export function FindingEditor({
         )}
       </div>
 
-      <textarea
+      <TextField
+        as="textarea"
+        aria-label="Nội dung finding"
+        autoFocus
         value={draftText}
         onChange={(e) => setDraftText(e.target.value)}
-        rows={2}
-        className="w-full p-2 rounded-lg bg-[var(--bg-subpanel)] border border-[var(--border-strong)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-sky-500 resize-y"
+        rows={4}
       />
 
       <div className="flex items-center justify-end gap-1.5">
@@ -77,7 +83,7 @@ export function FindingEditor({
         <button
           type="button"
           onClick={handleSave}
-          className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-sky-600 text-white hover:bg-sky-500"
+          className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-sky-700 text-white hover:bg-sky-800"
         >
           Lưu chỉnh sửa
         </button>

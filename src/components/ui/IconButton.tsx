@@ -29,7 +29,8 @@ export function IconButton({
   return (
     <button
       type="button"
-      className={`p-1.5 rounded-md border transition-colors ${TONE_CLASSES[tone]} ${className}`}
+      aria-label={props['aria-label'] ?? props.title}
+      className={`min-h-8 min-w-8 inline-flex items-center justify-center p-1.5 rounded-md border transition-colors ${TONE_CLASSES[tone]} ${className}`}
       {...props}
     >
       {children}

@@ -1,7 +1,7 @@
 import { neon } from '@neondatabase/serverless';
 import { loadEnvVar } from './lib/env.mjs';
 import { MODEL_SOURCES, loadModelSource } from './lib/inference-sources.mjs';
-import { importInferenceRuns, replaceModelInferences } from './lib/inference-import.repository.mjs';
+import { replaceModelInferences } from './lib/inference-import.repository.mjs';
 
 async function main() {
   const databaseUrl = await loadEnvVar('DATABASE_URL');
@@ -18,17 +18,19 @@ async function main() {
     sources.push(await loadModelSource(source, referenceFindings));
   }
 
-  for (const { source, runs, rows, batchModelPairs, stats } of sources) {
-    await importInferenceRuns(sql, runs);
-    await replaceModelInferences(sql, rows, batchModelPairs, { replaceByModel: true });
-    console.log(JSON.stringify({
-      modelName: source.modelName,
-      runsFile: source.runsFile,
-      resultsFile: source.resultsFile,
-      importedRuns: runs.length,
-      imported: rows.length,
-      ...stats,
-    }));
+  for (const { source, rows, batchModelPairs, stats } of sources) {
+    await replaceModelInferences(sql, rows, batchModelPairs, {
+      replaceByModel: true,
+    });
+    console.log(
+      JSON.stringify({
+        modelName: source.modelName,
+        runsFile: source.runsFile,
+        resultsFile: source.resultsFile,
+        imported: rows.length,
+        ...stats,
+      })
+    );
   }
 }
 

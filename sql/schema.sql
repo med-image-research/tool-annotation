@@ -2,7 +2,6 @@ CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   username TEXT NOT NULL UNIQUE,
   display_name TEXT NOT NULL,
-  password_hash TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'reviewer',
   reviewer_slot INTEGER UNIQUE,
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
@@ -65,19 +64,8 @@ CREATE TABLE IF NOT EXISTS finding_reviews (
   UNIQUE (finding_id, user_id)
 );
 
-CREATE TABLE IF NOT EXISTS inference_runs (
-  run_id TEXT PRIMARY KEY,
-  run_batch_id TEXT NOT NULL DEFAULT '',
-  model_name TEXT NOT NULL,
-  model_version TEXT NOT NULL DEFAULT '',
-  configuration JSONB,
-  environment JSONB,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
 CREATE TABLE IF NOT EXISTS model_inferences (
   id BIGSERIAL PRIMARY KEY,
-  run_id TEXT REFERENCES inference_runs(run_id) ON DELETE SET NULL,
   image_id TEXT NOT NULL REFERENCES cases(image_id) ON DELETE CASCADE,
   finding_id TEXT REFERENCES reference_findings(id) ON DELETE SET NULL,
   run_batch_id TEXT NOT NULL DEFAULT '',
@@ -85,8 +73,6 @@ CREATE TABLE IF NOT EXISTS model_inferences (
   model_version TEXT NOT NULL DEFAULT '',
   predicted_finding TEXT NOT NULL DEFAULT '',
   predicted_boxes JSONB NOT NULL DEFAULT '[]'::jsonb,
-  latency_ms INTEGER,
-  raw_output JSONB,
   is_selected BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -115,14 +101,8 @@ CREATE INDEX IF NOT EXISTS idx_finding_reviews_image_user
 CREATE INDEX IF NOT EXISTS idx_finding_reviews_finding
   ON finding_reviews (finding_id);
 
-CREATE INDEX IF NOT EXISTS idx_inference_runs_batch_model
-  ON inference_runs (run_batch_id, model_name);
-
 CREATE INDEX IF NOT EXISTS idx_model_inferences_image_model
   ON model_inferences (image_id, model_name);
 
 CREATE INDEX IF NOT EXISTS idx_model_inferences_finding_model
   ON model_inferences (finding_id, model_name);
-
-CREATE INDEX IF NOT EXISTS idx_model_inferences_run_id
-  ON model_inferences (run_id);

@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
@@ -7,7 +7,8 @@
 }
 
 :root,
-html.light {
+html.light,
+[data-theme='light'] {
   color-scheme: light;
   --bg-app: #f3f6fa;
   --bg-panel: #ffffff;
@@ -22,7 +23,7 @@ html.light {
   --border-strong: #cbd5e1;
   --text-primary: #0f172a;
   --text-secondary: #475569;
-  --text-muted: #64748b;
+  --text-muted: #526277;
   --accent-bg: rgba(2, 132, 199, 0.12);
   --accent-border: rgba(2, 132, 199, 0.42);
   --accent-text: #0369a1;
@@ -45,7 +46,7 @@ html.dark {
   --border-strong: #2c384a;
   --text-primary: #e6edf3;
   --text-secondary: #94a3b8;
-  --text-muted: #64748b;
+  --text-muted: #94a3b8;
   --accent-bg: rgba(34, 211, 238, 0.16);
   --accent-border: rgba(34, 211, 238, 0.42);
   --accent-text: #67e8f9;
@@ -78,11 +79,15 @@ html.dark {
 
 .pacs-viewport-bg {
   background-color: var(--bg-viewport);
-  background-image: radial-gradient(circle at 1px 1px, var(--viewport-dot) 1px, transparent 0);
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    var(--viewport-dot) 1px,
+    transparent 0
+  );
   background-size: 24px 24px;
 }
 
-input[type="range"].pacs-slider {
+input[type='range'].pacs-slider {
   -webkit-appearance: none;
   appearance: none;
   height: 4px;
@@ -91,7 +96,7 @@ input[type="range"].pacs-slider {
   outline: none;
 }
 
-input[type="range"].pacs-slider::-webkit-slider-thumb {
+input[type='range'].pacs-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   width: 12px;
@@ -112,4 +117,66 @@ input.password-no-native-toggle::-webkit-credentials-auto-fill-button {
   pointer-events: none;
   position: absolute;
   right: 0;
+}
+
+button,
+summary,
+label:has(input[type='checkbox']) {
+  -webkit-tap-highlight-color: transparent;
+}
+button:enabled,
+summary {
+  cursor: pointer;
+}
+:where(button, summary, input, textarea, select):focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 3px;
+}
+
+.text-field:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.shortcuts-dialog:modal {
+  overscroll-behavior: contain;
+}
+.shortcuts-dialog::backdrop {
+  background: rgb(0 0 0 / 50%);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.image-adjustments-popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: 16rem;
+  max-width: calc(100vw - 1rem);
+  max-height: calc(100dvh - 1rem);
+  overflow: auto;
+}
+@supports not selector(:popover-open) {
+  [popover]:not(.\:popover-open) {
+    display: none;
+  }
+}
+
+.review-progress {
+  appearance: none;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: var(--bg-control-hover);
+}
+.review-progress::-webkit-progress-bar {
+  background: var(--bg-control-hover);
+}
+.review-progress::-webkit-progress-value {
+  background: #10b981;
+  border-radius: 999px;
+}
+.review-progress::-moz-progress-bar {
+  background: #10b981;
+  border-radius: 999px;
 }

@@ -1,7 +1,11 @@
+import { getSessionUser } from '@/server/auth/auth.service';
 import type { NextRequest } from 'next/server';
 import { connection } from 'next/server';
-import type { CaseFilter, SplitFilter } from '@/lib/types';
-import { DEFAULT_CASES_PAGE_SIZE, listCases } from '@/server/cases.service';
+import type { CaseFilter, SplitFilter } from '@/lib/types/cases';
+import {
+  DEFAULT_CASES_PAGE_SIZE,
+  listCases,
+} from '@/server/cases/cases.service';
 
 const VALID_FILTERS = new Set<CaseFilter>([
   'all',
@@ -18,6 +22,9 @@ const VALID_SPLITS = new Set<SplitFilter>(['all', 'train', 'val', 'test']);
 export async function GET(req: NextRequest) {
   await connection();
   try {
+    const user = await getSessionUser();
+    if (!user)
+      return Response.json({ error: 'Vui lòng đăng nhập.' }, { status: 401 });
     const sp = req.nextUrl.searchParams;
     const page = Number.parseInt(sp.get('page') ?? '1', 10) || 1;
     const limit =

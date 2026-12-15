@@ -17,4 +17,3 @@ export async function loadEnvVar(name) {
   }
   return '';
 }
-

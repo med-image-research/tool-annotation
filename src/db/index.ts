@@ -5,10 +5,6 @@ import * as schema from './schema';
 let cachedDb: NeonHttpDatabase<typeof schema> | null = null;
 let cachedUrl: string | null = null;
 
-export function hasDatabase(): boolean {
-  return Boolean(process.env.DATABASE_URL?.trim());
-}
-
 export function getDb(): NeonHttpDatabase<typeof schema> {
   const url = process.env.DATABASE_URL?.trim();
   if (!url) {

@@ -1,7 +1,11 @@
+import { invalidateDatasetStats } from '@/server/cases/dataset-stats.cache';
 import type { NextRequest } from 'next/server';
-import type { VerificationStatus } from '@/lib/types';
-import { getSessionUser } from '@/server/auth.service';
-import { verifyCaseFindings } from '@/server/case-verification.service';
+import { getSessionUser } from '@/server/auth/auth.service';
+import { verifyCaseFindings } from '@/server/cases/case-verification.service';
+import {
+  IncompleteCaseReviewError,
+  parseCaseVerification,
+} from '@/domain/cases/case-review';
 
 export async function POST(
   req: NextRequest,
@@ -9,17 +13,35 @@ export async function POST(
 ) {
   try {
     const { imageId } = await ctx.params;
-    const body = (await req.json()) as { verificationStatus?: VerificationStatus };
-    const status = body.verificationStatus;
-    if (status !== 'pending' && status !== 'verified') {
-      return Response.json({ error: 'Invalid verificationStatus' }, { status: 400 });
+    const parsed = parseCaseVerification(await req.json().catch(() => null));
+    if ('error' in parsed) {
+      return Response.json({ error: parsed.error }, { status: 400 });
     }
 
     const user = await getSessionUser();
-    const result = await verifyCaseFindings(decodeURIComponent(imageId), status, user);
+    if (!user)
+      return Response.json(
+        { error: 'Vui lòng nhập tên trước khi đánh giá.' },
+        { status: 401 }
+      );
+    const result = await verifyCaseFindings(
+      decodeURIComponent(imageId),
+      parsed.verificationStatus,
+      user
+    );
+    invalidateDatasetStats();
     return Response.json(result);
   } catch (err) {
+    if (err instanceof IncompleteCaseReviewError) {
+      return Response.json(
+        { error: err.message, findingId: err.findingId },
+        { status: 422 }
+      );
+    }
     console.error('Failed to verify case:', err);
-    return Response.json({ error: 'Failed to update case verification' }, { status: 500 });
+    return Response.json(
+      { error: 'Failed to update case verification' },
+      { status: 500 }
+    );
   }
 }

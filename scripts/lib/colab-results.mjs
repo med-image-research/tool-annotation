@@ -1,4 +1,7 @@
-import { normalizeBox, normalizeBoxScore } from '../../src/shared/bounding-box.mjs';
+import {
+  normalizeBox,
+  normalizeBoxScore,
+} from '../../src/shared/bounding-box.mjs';
 
 function normalizeFindingId(rawId) {
   if (!rawId) return null;
@@ -8,12 +11,18 @@ function normalizeFindingId(rawId) {
 }
 
 function normText(s) {
-  return String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+  return String(s ?? '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
 }
 
 export function parseInferenceRuns(rawText, options = {}) {
-  const modelFilter = options.modelName ? String(options.modelName).trim() : null;
-  const lines = rawText.replace(/^\uFEFF/, '')
+  const modelFilter = options.modelName
+    ? String(options.modelName).trim()
+    : null;
+  const lines = rawText
+    .replace(/^\uFEFF/, '')
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
@@ -41,11 +50,18 @@ export function parseInferenceRuns(rawText, options = {}) {
   return [...runs.values()];
 }
 
-export function prepareColabResults(items, rfRows, defaultBatchId, options = {}) {
+export function prepareColabResults(
+  items,
+  rfRows,
+  defaultBatchId,
+  options = {}
+) {
   if (!Array.isArray(items) || items.length === 0) {
     throw new Error('Input JSON must be a non-empty array');
   }
-  const modelFilter = options.modelName ? String(options.modelName).trim() : null;
+  const modelFilter = options.modelName
+    ? String(options.modelName).trim()
+    : null;
   const rfById = new Map();
   const rfByImageText = new Map();
   for (const r of rfRows) {
@@ -69,7 +85,9 @@ export function prepareColabResults(items, rfRows, defaultBatchId, options = {})
     if (!item || typeof item !== 'object' || Array.isArray(item)) {
       throw new Error('Each inference result must be an object');
     }
-    const modelName = String(item.modelName ?? item.model_name ?? 'colab_detector');
+    const modelName = String(
+      item.modelName ?? item.model_name ?? 'colab_detector'
+    );
     if (modelFilter && modelName !== modelFilter) continue;
 
     const imageId = String(item.imageId ?? item.image_id ?? '').trim();
@@ -83,7 +101,10 @@ export function prepareColabResults(items, rfRows, defaultBatchId, options = {})
       const rf = rfById.get(candidateId);
       const dbOrig = normText(rf.original_finding_text);
       const dbCurr = normText(rf.finding_text);
-      if (rf.image_id === imageId && (!findingVi || findingVi === dbOrig || findingVi === dbCurr)) {
+      if (
+        rf.image_id === imageId &&
+        (!findingVi || findingVi === dbOrig || findingVi === dbCurr)
+      ) {
         resolvedFindingId = candidateId;
         matchedByIdAndText++;
       } else if (rfByImageText.has(`${imageId}||${findingVi}`)) {
@@ -103,11 +124,17 @@ export function prepareColabResults(items, rfRows, defaultBatchId, options = {})
 
     if (!resolvedFindingId && candidateId) continue;
 
-    const runBatchId = String(item.runBatchId ?? item.run_batch_id ?? defaultBatchId);
+    const runBatchId = String(
+      item.runBatchId ?? item.run_batch_id ?? defaultBatchId
+    );
     const modelVersion = String(item.modelVersion ?? item.model_version ?? '');
     const rawRunId = item.runId ?? item.run_id;
     const predictedFinding = String(
-      item.predictedFinding ?? item.predicted_finding ?? item.findingEn ?? item.findingVi ?? ''
+      item.predictedFinding ??
+        item.predicted_finding ??
+        item.findingEn ??
+        item.findingVi ??
+        ''
     );
     const rawBoxList = Array.isArray(item.predictedBoxes)
       ? item.predictedBoxes
@@ -126,18 +153,17 @@ export function prepareColabResults(items, rfRows, defaultBatchId, options = {})
       });
     }
 
-    const latencyMsRaw = item.latencyMs ?? item.latency_ms;
-    const latencyMs =
-      typeof latencyMsRaw === 'number' && Number.isFinite(latencyMsRaw)
-        ? Math.round(latencyMsRaw)
-        : null;
-
     batchModelPairs.set(JSON.stringify([runBatchId, modelName]), {
       run_batch_id: runBatchId,
       model_name: modelName,
     });
 
-    const dedupeKey = JSON.stringify([runBatchId, modelName, imageId, resolvedFindingId]);
+    const dedupeKey = JSON.stringify([
+      runBatchId,
+      modelName,
+      imageId,
+      resolvedFindingId,
+    ]);
     if (dedupedByKey.has(dedupeKey)) duplicateInFile++;
 
     dedupedByKey.set(dedupeKey, {
@@ -149,15 +175,6 @@ export function prepareColabResults(items, rfRows, defaultBatchId, options = {})
       model_version: modelVersion,
       predicted_finding: predictedFinding,
       predicted_boxes: parsedBoxes,
-      latency_ms: latencyMs,
-      raw_output:
-        item.rawOutput !== undefined
-          ? {
-              output: item.rawOutput,
-              confidenceMethod: item.confidenceMethod ?? null,
-              findingEn: item.findingEn ?? null,
-            }
-          : null,
       is_selected: Boolean(item.isSelected ?? item.is_selected ?? false),
     });
   }
@@ -165,6 +182,11 @@ export function prepareColabResults(items, rfRows, defaultBatchId, options = {})
   return {
     rows: [...dedupedByKey.values()],
     batchModelPairs: [...batchModelPairs.values()],
-    stats: { matchedByIdAndText, remappedByText, unmatchedSkipped: unmatchedCount, duplicateInFile },
+    stats: {
+      matchedByIdAndText,
+      remappedByText,
+      unmatchedSkipped: unmatchedCount,
+      duplicateInFile,
+    },
   };
 }

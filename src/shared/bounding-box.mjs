@@ -6,8 +6,8 @@ export function clamp01(v) {
 }
 
 /**
- * @param {import('../lib/types').BoundingBox} b
- * @returns {import('../lib/types').BoundingBox}
+ * @param {import('../lib/types/geometry').BoundingBox} b
+ * @returns {import('../lib/types/geometry').BoundingBox}
  */
 export function roundBox(b) {
   return [
@@ -20,7 +20,7 @@ export function roundBox(b) {
 
 /**
  * @param {unknown} raw
- * @returns {import('../lib/types').BoundingBox | null}
+ * @returns {import('../lib/types/geometry').BoundingBox | null}
  */
 export function normalizeBox(raw) {
   /** @type {unknown[] | null} */
@@ -83,4 +83,3 @@ export function normalizeBoxScore(raw) {
   const scaled = n > 1 && n <= 100 ? n / 100 : n;
   return clamp01(Number(scaled.toFixed(4)));
 }
-

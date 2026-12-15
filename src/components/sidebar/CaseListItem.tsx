@@ -8,7 +8,7 @@ import {
   Clock,
   PencilRuler,
 } from 'lucide-react';
-import type { CaseSummary } from '@/lib/types';
+import type { CaseSummary } from '@/lib/types/cases';
 
 interface CaseListItemProps {
   caseItem: CaseSummary;
@@ -37,6 +37,7 @@ export const CaseListItem = memo(function CaseListItem({
   return (
     <button
       type="button"
+      aria-current={active ? 'true' : undefined}
       onClick={() => onSelect(c.imageId)}
       className={`w-full text-left px-2.5 py-2 rounded-lg border transition-colors group ${
         active

@@ -1,54 +1,59 @@
 import { NextResponse } from 'next/server';
+import { normalizeDoctorName } from '@/domain/auth/doctor-identity';
+import type { DoctorLoginResponse } from '@/lib/types/api';
 import {
   SESSION_COOKIE_NAME,
-  authenticateUser,
-  findUserById,
+  SESSION_MAX_AGE_SEC,
   signSessionToken,
-} from '@/server/auth.service';
+  startDoctorSession,
+} from '@/server/auth/auth.service';
 
 export async function POST(req: Request) {
+  let body: unknown;
   try {
-    const body = (await req.json()) as {
-      userId?: string;
-      username?: string;
-      password?: string;
-    };
-
-    let user = null;
-
-    if (body.userId?.trim()) {
-      user = await findUserById(body.userId.trim());
-    } else {
-      const username = (body.username ?? '').trim();
-      const password = body.password ?? '';
-      if (!username || !password) {
-        return NextResponse.json(
-          { error: 'Vui lòng chọn bác sĩ để đăng nhập' },
-          { status: 400 }
-        );
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
+  }
+  const displayName = normalizeDoctorName(
+    body && typeof body === 'object' && 'displayName' in body
+      ? body.displayName
+      : undefined
+  );
+  if (!displayName)
+    return NextResponse.json(
+      { error: 'Vui lòng nhập tên hoặc biệt danh (tối đa 80 ký tự).' },
+      { status: 400 }
+    );
+  const resume =
+    body && typeof body === 'object' && 'resume' in body ? body.resume : false;
+  if (typeof resume !== 'boolean') {
+    return NextResponse.json(
+      { error: 'Invalid resume value' },
+      { status: 400 }
+    );
+  }
+  try {
+    const result = await startDoctorSession(displayName, resume);
+    const response = NextResponse.json<DoctorLoginResponse>(result);
+    if (result.status === 'returning') return response;
+    response.cookies.set(
+      SESSION_COOKIE_NAME,
+      signSessionToken(result.user.id),
+      {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+        path: '/',
+        maxAge: SESSION_MAX_AGE_SEC,
       }
-      user = await authenticateUser(username, password);
-    }
-
-    if (!user) {
-      return NextResponse.json(
-        { error: 'Không tìm thấy tài khoản bác sĩ' },
-        { status: 401 }
-      );
-    }
-
-    const token = signSessionToken(user.id);
-    const res = NextResponse.json({ user });
-    res.cookies.set(SESSION_COOKIE_NAME, token, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
-      path: '/',
-      maxAge: 60 * 60 * 24 * 14,
-    });
-    return res;
-  } catch (err) {
-    console.error('Login error:', err);
-    return NextResponse.json({ error: 'Đăng nhập thất bại' }, { status: 500 });
+    );
+    return response;
+  } catch (error) {
+    console.error('Failed to start doctor session:', error);
+    return NextResponse.json(
+      { error: 'Không thể mở phiên. Vui lòng thử lại.' },
+      { status: 500 }
+    );
   }
 }
