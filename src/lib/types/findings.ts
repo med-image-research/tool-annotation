@@ -11,7 +11,7 @@ export type ConsensusStatus =
 
 export type AdjudicationAction = 'accept' | 'reject';
 export type OpinionDisposition = 'pending' | 'accepted' | 'rejected';
-export interface AdjudicationRejection {
+export interface ReviewVersion {
   reviewerId: string;
   reviewUpdatedAt: string;
 }
@@ -31,7 +31,7 @@ export interface FindingReview {
   note: string;
   isFinalResolution: boolean;
   sourceReviewUserId?: string | null;
-  adjudicationRejections?: AdjudicationRejection[];
+  adjudicationRejections?: ReviewVersion[];
   userRole?: UserRole;
   updatedAt: string;
 }

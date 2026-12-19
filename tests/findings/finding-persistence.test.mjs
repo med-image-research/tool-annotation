@@ -164,6 +164,35 @@ test('an adjudication can intentionally replace an existing final decision', asy
   assert.doesNotMatch(batches[0][0].sql, /CASE WHEN/);
 });
 
+test('only an adjudicator can reopen a resolution, and a stale reviewer cannot restore it', async () => {
+  const { repository, review, batches } = repositoryFixture();
+  await repository.saveFindingState(
+    review.findingId,
+    { consensusStatus: 'partial', finalReviewerId: null },
+    now,
+    {
+      ...review,
+      userRole: 'adjudicator',
+      adjudicationRejections: [
+        { reviewerId: 'r1', reviewUpdatedAt: review.updatedAt },
+      ],
+    }
+  );
+  assert.match(batches[0][0].sql, /"consensus_status" = \$\d+/);
+  assert.doesNotMatch(batches[0][0].sql, /CASE WHEN/);
+  await repository.saveFindingState(
+    review.findingId,
+    { consensusStatus: 'resolved', finalReviewerId: 'old-admin' },
+    now,
+    review
+  );
+  assert.doesNotMatch(
+    batches[1][0].sql.split(' where ')[0],
+    /consensus_status|final_reviewer_id/
+  );
+  assert.match(batches[1][1].sql, /insert into "finding_reviews"/);
+});
+
 test('bulk reviewer confirmation cannot replace a final status or final boxes', async () => {
   const { repository, review, batches } = repositoryFixture();
   await repository.saveCaseReviewState(
@@ -188,6 +217,7 @@ test('bulk reviewer confirmation cannot replace a final status or final boxes', 
     ],
     now
   );
+  assert.match(batches[0][1].sql, /x\.consensus_status <> 'resolved'/);
   assert.match(batches[0][1].sql, /rf\.consensus_status <> 'resolved'/);
   assert.match(
     batches[0][2].sql,

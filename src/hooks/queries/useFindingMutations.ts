@@ -14,6 +14,7 @@ import {
 import type { AuthUser } from '@/lib/types/auth';
 import type {
   AdjudicationAction,
+  ReviewVersion,
   FindingPatchInput,
   VerificationStatus,
 } from '@/lib/types/findings';
@@ -167,13 +168,22 @@ export function useAdjudicateFindingMutation() {
       reviewerId,
       reviewUpdatedAt,
       action,
+      peers,
     }: {
       imageId: string;
       findingId: string;
       reviewerId: string;
       reviewUpdatedAt: string;
       action?: AdjudicationAction;
-    }) => adjudicateFindingApi(findingId, reviewerId, reviewUpdatedAt, action),
+      peers: ReviewVersion[];
+    }) =>
+      adjudicateFindingApi(
+        findingId,
+        reviewerId,
+        reviewUpdatedAt,
+        action,
+        peers
+      ),
     onMutate: ({ imageId }) => snapshotCaseCaches(queryClient, imageId),
     onSuccess: (data, { imageId }) => {
       if (hasQueuedCaseWrites(queryClient, imageId)) return;

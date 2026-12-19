@@ -1,5 +1,6 @@
 import 'server-only';
 import { and, asc, eq, ne, sql, type SQL } from 'drizzle-orm';
+import { isAdjudicatorReview } from '@/domain/findings/consensus';
 import { getDb } from '@/db';
 import { cases, referenceFindings } from '@/db/schema';
 import type {
@@ -85,10 +86,13 @@ export async function saveFindingState(
   review?: FindingReview
 ): Promise<ReferenceFinding> {
   const db = getDb();
-  const values =
-    review && !review.isFinalResolution
-      ? preserveResolvedFinding(changes)
-      : changes;
+  const reviewerWrite = review && !isAdjudicatorReview(review);
+  // A reviewer may have read a resolution that has since been withdrawn.
+  const values = !reviewerWrite
+    ? changes
+    : changes.consensusStatus === 'resolved'
+      ? {}
+      : preserveResolvedFinding(changes);
   const [rows] = await db.batch([
     db
       .update(referenceFindings)
@@ -127,7 +131,7 @@ export async function saveCaseReviewState(
       FROM jsonb_to_recordset(${payload}::jsonb) AS x(
         id text, verification_status text, consensus_status text, final_reviewer_id text
       )
-      WHERE rf.id = x.id AND rf.consensus_status <> 'resolved'
+      WHERE rf.id = x.id AND rf.consensus_status <> 'resolved' AND x.consensus_status <> 'resolved'
     `),
     ...groundTruthUpdates.map(({ id, ...finding }) =>
       db

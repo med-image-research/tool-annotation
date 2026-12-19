@@ -5,7 +5,7 @@ import {
   ReviewPermissionError,
 } from '@/domain/findings/adjudication';
 import { isAdjudicatorUser } from '@/domain/findings/consensus';
-import type { AdjudicationAction } from '@/lib/types/findings';
+import type { AdjudicationAction, ReviewVersion } from '@/lib/types/findings';
 import type { AuthUser } from '@/lib/types/auth';
 import type { FindingMutationResponse } from '@/lib/types/api';
 import { hasDatabase } from '@/server/persistence/storage';
@@ -22,7 +22,8 @@ export async function adjudicateFinding(
   reviewerId: string,
   user: AuthUser,
   reviewUpdatedAt: string,
-  action: AdjudicationAction = 'accept'
+  action: AdjudicationAction = 'accept',
+  peers?: ReviewVersion[]
 ): Promise<FindingMutationResponse | null> {
   if (!isAdjudicatorUser(user))
     throw new ReviewPermissionError('Chỉ adjudicator được duyệt đánh giá.');
@@ -34,7 +35,8 @@ export async function adjudicateFinding(
       user,
       now.toISOString(),
       reviewUpdatedAt,
-      action
+      action,
+      peers
     );
   const [current, reviews] = await Promise.all([
     getStoredFinding(id),
@@ -49,7 +51,8 @@ export async function adjudicateFinding(
     reviewerId,
     user,
     now.toISOString(),
-    reviewUpdatedAt
+    reviewUpdatedAt,
+    peers
   );
   if (adjudicated === stored) {
     return {
@@ -69,9 +72,14 @@ export async function adjudicateFinding(
     consensusStatus,
     finalReviewerId,
   } = adjudicated;
-  const adjudicatorReview = adjudicated.reviews!.find(
+  const adjudicatorReview = adjudicated.reviews?.find(
     (review) => review.userId === user.id
-  )!;
+  );
+  if (!adjudicatorReview)
+    throw new Error('Missing adjudicator review after decision.');
+  const consensus = { verificationStatus, consensusStatus, finalReviewerId };
+  const reopening =
+    stored.consensusStatus === 'resolved' && consensusStatus !== 'resolved';
   const saved = await saveFindingState(
     id,
     action === 'accept'
@@ -83,11 +91,11 @@ export async function adjudicateFinding(
           abnormalityTag,
           abnormalityStatus,
           doctorNote,
-          verificationStatus,
-          consensusStatus,
-          finalReviewerId,
+          ...consensus,
         }
-      : {},
+      : reopening
+        ? consensus
+        : {},
     now,
     adjudicatorReview
   );

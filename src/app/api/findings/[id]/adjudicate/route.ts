@@ -7,6 +7,43 @@ import {
   ReviewPermissionError,
 } from '@/domain/findings/adjudication';
 import { isAdjudicatorUser } from '@/domain/findings/consensus';
+import type { AdjudicationAction, ReviewVersion } from '@/lib/types/findings';
+
+interface AdjudicationRequest extends ReviewVersion {
+  action?: AdjudicationAction;
+  peers?: ReviewVersion[];
+}
+
+function isReviewVersion(value: unknown): value is ReviewVersion {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    'reviewerId' in value &&
+    typeof value.reviewerId === 'string' &&
+    !!value.reviewerId.trim() &&
+    'reviewUpdatedAt' in value &&
+    typeof value.reviewUpdatedAt === 'string' &&
+    Number.isFinite(Date.parse(value.reviewUpdatedAt))
+  );
+}
+
+function isAdjudicationRequest(body: unknown): body is AdjudicationRequest {
+  if (!isReviewVersion(body)) return false;
+  if ('action' in body && body.action !== 'accept' && body.action !== 'reject')
+    return false;
+  if (
+    'peers' in body &&
+    (!Array.isArray(body.peers) ||
+      !body.peers.every(
+        (peer: unknown) =>
+          isReviewVersion(peer) && Object.keys(peer).length === 2
+      ))
+  )
+    return false;
+  return Object.keys(body).every((key) =>
+    ['reviewerId', 'reviewUpdatedAt', 'action', 'peers'].includes(key)
+  );
+}
 
 export async function POST(
   req: NextRequest,
@@ -21,20 +58,8 @@ export async function POST(
         { error: 'Chỉ adjudicator được duyệt đánh giá.' },
         { status: 403 }
       );
-    const body = await req.json().catch(() => null);
-    if (
-      !body ||
-      typeof body.reviewerId !== 'string' ||
-      !body.reviewerId.trim() ||
-      typeof body.reviewUpdatedAt !== 'string' ||
-      !Number.isFinite(Date.parse(body.reviewUpdatedAt)) ||
-      (body.action !== undefined &&
-        body.action !== 'accept' &&
-        body.action !== 'reject') ||
-      Object.keys(body).some(
-        (key) => !['reviewerId', 'reviewUpdatedAt', 'action'].includes(key)
-      )
-    ) {
+    const body: unknown = await req.json().catch(() => null);
+    if (!isAdjudicationRequest(body)) {
       return Response.json(
         {
           error: 'Gửi reviewerId và reviewUpdatedAt của đánh giá cần duyệt.',
@@ -48,7 +73,8 @@ export async function POST(
       body.reviewerId,
       user,
       body.reviewUpdatedAt,
-      body.action ?? 'accept'
+      body.action ?? 'accept',
+      body.peers ?? []
     );
     if (!result)
       return Response.json(

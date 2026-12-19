@@ -33,8 +33,10 @@ export async function recomputeCaseSummaryInDb(
         WHEN agg.partial_or_verified > 0 THEN 'in_progress'
         ELSE 'pending'
       END,
-      resolved_by = COALESCE(${resolvedByUserId ?? null}, c.resolved_by),
-      resolved_at = CASE WHEN ${resolvedByUserId ?? null}::text IS NOT NULL THEN NOW() ELSE c.resolved_at END,
+      resolved_by = CASE WHEN agg.resolved_findings = 0 THEN NULL
+        ELSE COALESCE(${resolvedByUserId ?? null}, c.resolved_by) END,
+      resolved_at = CASE WHEN agg.resolved_findings = 0 THEN NULL
+        WHEN ${resolvedByUserId ?? null}::text IS NOT NULL THEN NOW() ELSE c.resolved_at END,
       updated_at = NOW()
     FROM (
       SELECT

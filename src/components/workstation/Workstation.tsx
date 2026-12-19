@@ -9,6 +9,8 @@ import {
   WorkstationModeTabs,
   type WorkstationMode,
 } from './WorkstationModeTabs';
+import { reviewerOpinions } from '@/domain/findings/adjudication';
+import { compareOpinions } from '@/domain/findings/review-comparison';
 import { AdjudicationPanel } from '@/components/findings/AdjudicationPanel';
 import {
   previewReviewerAnnotations,
@@ -95,16 +97,20 @@ export function Workstation({
   const [selectedModels, setSelectedModels] = useState<Set<string>>(
     () => new Set()
   );
-  const availableModels = [
-    ...new Set([
-      ...INFERENCE_MODELS,
-      ...(initialPage.stats.availableModels ?? []),
-    ]),
-  ];
+  const availableModels = useMemo(
+    () => [
+      ...new Set([
+        ...INFERENCE_MODELS,
+        ...(initialPage.stats.availableModels ?? []),
+      ]),
+    ],
+    [initialPage.stats.availableModels]
+  );
   const modelFilter = 'both';
 
   const [tool, setTool] = useState<CanvasTool>('select');
   const [showAllBoxes, setShowAllBoxes] = useState(true);
+  const [showDoctorBoxes, setShowDoctorBoxes] = useState(true);
   const [showLabels, setShowLabels] = useState(true);
   const [invertImage, setInvertImage] = useState(false);
   const [brightness, setBrightness] = useState(100);
@@ -139,15 +145,28 @@ export function Workstation({
     mode === 'adjudicate'
       ? selectReviewerOpinion(activeFinding, previewSelection)
       : undefined;
-  const findings = currentCase?.findings ?? [];
-  const canvasFindings =
-    mode === 'adjudicate'
+  const comparison = useMemo(
+    () =>
+      compareOpinions(
+        mode === 'adjudicate' && activeFinding
+          ? reviewerOpinions(activeFinding)
+          : []
+      ),
+    [mode, activeFinding]
+  );
+  const previewGroup = comparison.groups.find((group) =>
+    group.some((r) => r.userId === previewReview?.userId)
+  );
+  const canvasFindings = useMemo(() => {
+    const findings = currentCase?.findings ?? [];
+    return mode === 'adjudicate'
       ? previewReviewerAnnotations(
           findings,
           activeFinding?.id,
           previewReview?.userId
         )
       : findings;
+  }, [currentCase?.findings, mode, activeFinding?.id, previewReview?.userId]);
 
   const caseSummaries = useMemo(
     () => casesQuery.data?.cases ?? initialPage.cases,
@@ -173,9 +192,9 @@ export function Workstation({
     (firstFindingId: string | null) => {
       setSelectedBox(null);
       setTool('select');
-      setActiveFindingId(firstFindingId);
+      setActiveFindingId(mode === 'adjudicate' ? null : firstFindingId);
     },
-    []
+    [mode]
   );
 
   const {
@@ -247,7 +266,7 @@ export function Workstation({
   });
 
   useEffect(() => {
-    if (!currentCase) return;
+    if (!currentCase || currentCase.imageId !== selectedImageId) return;
     const isAdjudicator = isAdjudicatorUser(initialUser);
     const hasActive = currentCase.findings.some(
       (f) => f.id === activeFindingId
@@ -259,7 +278,7 @@ export function Workstation({
         : currentCase.findings[0];
       queueMicrotask(() => setActiveFindingId(preferred?.id ?? null));
     }
-  }, [activeFindingId, currentCase, initialUser]);
+  }, [activeFindingId, currentCase, initialUser, selectedImageId]);
 
   const { handleReviewFinding, handleVerifyAllAndNext } =
     useWorkstationReviewActions({
@@ -270,6 +289,16 @@ export function Workstation({
       setActiveFindingId,
       goNextCase,
     });
+
+  const revealDoctorBoxes = useCallback(() => {
+    setShowAllBoxes(true);
+    setShowDoctorBoxes(true);
+  }, []);
+
+  const clearBoxInteraction = () => {
+    setSelectedBox(null);
+    setTool((current) => (current === 'draw' ? 'select' : current));
+  };
 
   const handleToggleModel = useCallback((model: string) => {
     setShowAllBoxes(true);
@@ -287,11 +316,11 @@ export function Workstation({
       const scores = inf.predictedBoxes.map((pb) => pb.confidence ?? null);
       handleApplyBoxes(findingId, boxes, scores);
       setActiveFindingId(findingId);
-      setShowAllBoxes(true);
+      revealDoctorBoxes();
       setSelectedBox(boxes.length ? { findingId, boxIndex: 0 } : null);
       setTool('select');
     },
-    [handleApplyBoxes]
+    [handleApplyBoxes, revealDoctorBoxes]
   );
 
   const canDrawActive = useMemo(() => {
@@ -308,10 +337,10 @@ export function Workstation({
         setTool('select');
         return;
       }
-      if (nextTool === 'draw') setShowAllBoxes(true);
+      if (nextTool === 'draw') revealDoctorBoxes();
       setTool(nextTool);
     },
-    [canDrawActive]
+    [canDrawActive, revealDoctorBoxes]
   );
 
   const handleSelectFinding = useCallback(
@@ -326,6 +355,24 @@ export function Workstation({
     },
     [currentCase]
   );
+
+  function openWorkspace(nextMode: WorkstationMode, nextFilter: CaseFilter) {
+    setMode(nextMode);
+    setTool('select');
+    setSelectedBox(null);
+    setFilter(nextFilter);
+    setPage(1);
+    setSearchInput('');
+    setDebouncedQuery('');
+    setPreviewSelection(null);
+    setRightOpen(true);
+    if (nextFilter === 'conflict') {
+      setLeftOpen(true);
+      setSelectedImageId(null);
+      setActiveFindingId(null);
+    }
+    adjudicateMutation.reset();
+  }
 
   const handleLogout = useCallback(async () => {
     await logoutDoctor();
@@ -381,26 +428,22 @@ export function Workstation({
         onOpenShortcuts={() => setShortcutsOpen(true)}
         onOpenLogin={() => router.push('/login')}
         onLogout={() => void handleLogout()}
-        onJumpConflicts={() => {
-          setFilter('conflict');
-          setPage(1);
-        }}
+        onJumpConflicts={() => openWorkspace('adjudicate', 'conflict')}
+        modeTabs={
+          readOnly && (
+            <WorkstationModeTabs
+              mode={mode}
+              onChange={(nextMode) => {
+                if (nextMode !== mode)
+                  openWorkspace(
+                    nextMode,
+                    nextMode === 'adjudicate' ? 'reviewable' : 'all'
+                  );
+              }}
+            />
+          )
+        }
       />
-
-      {readOnly && (
-        <WorkstationModeTabs
-          mode={mode}
-          onChange={(nextMode) => {
-            setMode(nextMode);
-            setTool('select');
-            setSelectedBox(null);
-            setFilter(nextMode === 'adjudicate' ? 'reviewable' : 'all');
-            setPage(1);
-            setSearchInput('');
-            adjudicateMutation.reset();
-          }}
-        />
-      )}
       {readOnly && (
         <div
           id={`panel-${mode === 'view' ? 'adjudicate' : 'view'}`}
@@ -433,6 +476,10 @@ export function Workstation({
               listError={casesQuery.isError}
               onRetryList={() => void casesQuery.refetch()}
               onFilterChange={(f) => {
+                if (f === 'conflict') {
+                  openWorkspace('adjudicate', 'conflict');
+                  return;
+                }
                 setFilter(f);
                 setPage(1);
               }}
@@ -465,16 +512,28 @@ export function Workstation({
             <div className="flex-1 min-w-0 flex relative">
               <XrayCanvas
                 readOnly={readOnly}
-                annotationLabel={previewReview?.displayName ?? 'Bác sĩ'}
+                annotationLabel={
+                  previewGroup && previewGroup.length > 1
+                    ? `${previewGroup.length} bác sĩ`
+                    : previewReview?.displayName
+                }
                 key={currentCase.imageId}
                 imageId={currentCase.imageId}
                 currentUser={initialUser}
                 findings={canvasFindings}
                 activeFindingId={activeFindingId}
                 selectedBox={selectedBox}
-                selectedModels={selectedModels}
-                availableModels={availableModels}
-                onToggleModel={handleToggleModel}
+                overlays={{
+                  models: availableModels,
+                  selectedModels,
+                  showDoctorBoxes,
+                  onToggleModel: handleToggleModel,
+                  onToggleDoctorBoxes: () => {
+                    if (showDoctorBoxes) clearBoxInteraction();
+                    setShowDoctorBoxes(!showDoctorBoxes);
+                    setShowAllBoxes(true);
+                  },
+                }}
                 inferences={currentCase.inferences}
                 tool={tool}
                 showAllBoxes={showAllBoxes}
@@ -486,9 +545,15 @@ export function Workstation({
                 onSelectBox={setSelectedBox}
                 onSelectFinding={handleSelectFinding}
                 onUpdateBox={handleUpdateBox}
-                onAddBox={handleAddBox}
+                onAddBox={(...args) => {
+                  revealDoctorBoxes();
+                  handleAddBox(...args);
+                }}
                 onDeleteBox={handleDeleteBox}
-                onToggleShowAllBoxes={() => setShowAllBoxes((v) => !v)}
+                onToggleShowAllBoxes={() => {
+                  if (showAllBoxes) clearBoxInteraction();
+                  setShowAllBoxes(!showAllBoxes);
+                }}
                 onToggleLabels={() => setShowLabels((v) => !v)}
                 onToggleInvert={() => setInvertImage((v) => !v)}
                 onBrightnessChange={setBrightness}
@@ -523,6 +588,7 @@ export function Workstation({
                     findings={currentCase.findings}
                     activeFindingId={activeFindingId}
                     previewUserId={previewReview?.userId ?? null}
+                    comparison={comparison}
                     saving={adjudicateMutation.isPending}
                     error={
                       adjudicateMutation.isError &&
@@ -540,14 +606,17 @@ export function Workstation({
                         userId: review.userId,
                       });
                       setSelectedBox(null);
-                      setShowAllBoxes(true);
                     }}
-                    onDecision={(review, action) =>
+                    onDecision={([review, ...peers], action) =>
                       adjudicateMutation.mutate({
                         imageId: currentCase.imageId,
                         findingId: review.findingId,
                         reviewerId: review.userId,
                         reviewUpdatedAt: review.updatedAt,
+                        peers: peers.map((r) => ({
+                          reviewerId: r.userId,
+                          reviewUpdatedAt: r.updatedAt,
+                        })),
                         action,
                       })
                     }
@@ -564,13 +633,14 @@ export function Workstation({
                     modelFilter={modelFilter}
                     onSelectFinding={handleSelectFinding}
                     onSelectBox={(ref) => {
+                      if (ref) revealDoctorBoxes();
                       setSelectedBox(ref);
                       setTool('select');
                     }}
                     onStartDrawForFinding={(findingId) => {
                       setActiveFindingId(findingId);
                       setSelectedBox(null);
-                      setShowAllBoxes(true);
+                      revealDoctorBoxes();
                       setTool('draw');
                     }}
                     onDeleteBox={handleDeleteBox}
@@ -615,7 +685,7 @@ export function Workstation({
               Tải lại ca chụp
             </button>
           </div>
-        ) : caseDetailQuery.isLoading ? (
+        ) : caseDetailQuery.isLoading || casesQuery.isPlaceholderData ? (
           <div className="flex-1 flex items-center justify-center text-sm text-[var(--text-secondary)]">
             Đang tải ca chụp...
           </div>

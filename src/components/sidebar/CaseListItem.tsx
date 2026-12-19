@@ -49,13 +49,14 @@ export const CaseListItem = memo(function CaseListItem({
       : started
         ? 'text-[var(--accent-text)]'
         : 'text-[var(--text-muted)]';
+  const showBoxCount = !isAdjudicator || c.normalFindings !== c.totalFindings;
   const reviewed = c.reviewedFindings ?? c.verifiedFindings;
 
   return (
     <button
       type="button"
       aria-current={active ? 'true' : undefined}
-      aria-label={`${c.imageId}: ${status}, ${reviewed}/${c.totalFindings} finding đã đánh giá, ${c.totalBboxes} khung bác sĩ`}
+      aria-label={`${c.imageId}: ${status}, ${reviewed}/${c.totalFindings} finding đã đánh giá${showBoxCount ? `, ${c.totalBboxes} khung bác sĩ` : ''}`}
       onClick={() => onSelect(c.imageId)}
       className={`w-full text-left px-3 py-3 rounded-lg border transition-colors ${
         active
@@ -86,7 +87,7 @@ export const CaseListItem = memo(function CaseListItem({
         <span>
           {reviewed}/{c.totalFindings} đã đánh giá
         </span>
-        <span>{c.totalBboxes} khung bác sĩ</span>
+        {showBoxCount && <span>{c.totalBboxes} khung bác sĩ</span>}
       </div>
       {started && (
         <ReviewProgress

@@ -215,6 +215,7 @@ test('dedicated endpoint enforces role and only accepts the selected reviewer id
         admin,
         source.updatedAt,
         'accept',
+        [],
       ]);
   }
 });

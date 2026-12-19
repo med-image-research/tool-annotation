@@ -14,6 +14,9 @@ const { evaluateFindingConsensus, getFinalReview } = load(
 const { acceptReviewerOpinion, isAcceptedOpinion } = load(
   'domain/findings/adjudication.ts'
 );
+const { compareOpinions, reviewDifferences } = load(
+  'domain/findings/review-comparison.ts'
+);
 const { AdjudicationPanel } = load('components/findings/AdjudicationPanel.tsx');
 const admin = {
   ...reviewer,
@@ -185,7 +188,7 @@ test('accepting B after A replaces the accepted source for this finding only', (
   }
 });
 
-test('identical reviewer annotations still show exactly one accepted card', () => {
+test('identical reviewer annotations share a single accepted card with both names', () => {
   const a = opinion('Reviewer A');
   const b = opinion('Reviewer B');
   const original = finding({
@@ -209,6 +212,7 @@ test('identical reviewer annotations still show exactly one accepted card', () =
         findings: [current],
         activeFindingId: current.id,
         previewUserId: selected.userId,
+        comparison: compareOpinions([a, b]),
         saving: false,
         error: null,
         onSelectFinding() {},
@@ -222,10 +226,106 @@ test('identical reviewer annotations still show exactly one accepted card', () =
     );
     assert.equal(
       (markup.match(/data-adjudication="rejected"/g) ?? []).length,
-      1
+      0
     );
     assert.doesNotMatch(markup, /Đang xem khung|Xem annotation/);
-    assert.match(markup, /Đánh giá của Reviewer A/);
-    assert.match(markup, /Đánh giá của Reviewer B/);
+    assert.match(markup, /Đánh giá của Reviewer A, Reviewer B/);
+    assert.match(markup, /2 bác sĩ cùng ý kiến/);
+    assert.match(markup, /Chấp nhận chung/);
   }
+});
+
+test('comparison identifies the reason, ignores draw order, and does not group drafts', () => {
+  const a = opinion('A', 'approved', {
+    findingText: 'Mờ bên phải',
+    boxes: [boxA, boxB],
+  });
+  const b = opinion('B', 'approved', {
+    findingText: ' Mờ  bên phải ',
+    boxes: [boxB, boxA],
+  });
+  assert.equal(evaluateFindingConsensus([a, b]).consensusStatus, 'agreed');
+  const { groups, completed, differences } = compareOpinions([
+    a,
+    b,
+    { ...b, decision: 'draft' },
+  ]);
+  assert.equal(completed, 2);
+  assert.equal(groups.length, 2);
+  assert.deepEqual(differences, []);
+  assert.deepEqual(
+    reviewDifferences(a, { ...b, boxesSnapshot: [boxA, boxA] }),
+    ['geometry']
+  );
+  assert.deepEqual(
+    reviewDifferences(a, {
+      ...b,
+      decision: 'rejected',
+      boxesSnapshot: [],
+      findingTextSnapshot: 'Mờ bên trái',
+      abnormalityTagSnapshot: 'NGHI NGỜ',
+    }),
+    ['decision', 'label', 'text', 'count']
+  );
+  assert.equal(
+    compareOpinions([opinion('A'), opinion('B', 'approved', { boxes: [boxB] })])
+      .overlap,
+    0
+  );
+});
+
+test('near-duplicate regions match one-to-one regardless of drawing order', () => {
+  const shifted = (x) => [x, 0.2, 0.4, 0.5];
+  const a = opinion('A', 'approved', {
+    boxes: [shifted(0.1), shifted(0.1003)],
+  });
+  const b = opinion('B', 'approved', {
+    boxes: [shifted(0.10015), shifted(0.09985)],
+  });
+  for (const boxesSnapshot of [
+    b.boxesSnapshot,
+    [...b.boxesSnapshot].reverse(),
+  ]) {
+    assert.deepEqual(reviewDifferences(a, { ...b, boxesSnapshot }), []);
+  }
+  assert.deepEqual(
+    reviewDifferences(a, {
+      ...b,
+      boxesSnapshot: [shifted(0.09985), shifted(0.09985)],
+    }),
+    ['geometry']
+  );
+});
+
+test('promoting a reviewer does not turn an old opinion into a final decision', () => {
+  const promoted = { ...opinion('A'), userRole: 'admin' };
+  assert.equal(getFinalReview([promoted]), undefined);
+  assert.equal(
+    evaluateFindingConsensus([promoted, opinion('B')]).consensusStatus,
+    'partial'
+  );
+});
+
+test('normal reviews do not display a box count or compare stale coordinates', () => {
+  const a = opinion('A', 'approved', {
+    abnormalityTag: 'BÌNH THƯỜNG',
+    boxes: [],
+  });
+  const b = { ...a, userId: 'B', displayName: 'B', boxesSnapshot: [boxB] };
+  const current = finding({
+    reviews: [a, b],
+    abnormalityStatus: 'normal',
+    ...evaluateFindingConsensus([a, b]),
+  });
+  const markup = renderToStaticMarkup(
+    React.createElement(AdjudicationPanel, {
+      width: 395,
+      findings: [current],
+      activeFindingId: current.id,
+      previewUserId: a.userId,
+      comparison: compareOpinions([a, b]),
+    })
+  );
+  assert.match(markup, /2 bác sĩ cùng ý kiến/);
+  assert.doesNotMatch(markup, /bbox|\d+ khung|IoU/i);
 });

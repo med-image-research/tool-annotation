@@ -1,6 +1,7 @@
 import type { FindingMutationResponse } from '@/lib/types/api';
 import type {
   AdjudicationAction,
+  ReviewVersion,
   FindingPatchInput,
 } from '@/lib/types/findings';
 import { requestJson } from './http';
@@ -20,14 +21,15 @@ export function adjudicateFindingApi(
   findingId: string,
   reviewerId: string,
   reviewUpdatedAt: string,
-  action: AdjudicationAction = 'accept'
+  action: AdjudicationAction = 'accept',
+  peers?: ReviewVersion[]
 ): Promise<FindingMutationResponse> {
   return requestJson(
     `/api/findings/${encodeURIComponent(findingId)}/adjudicate`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ reviewerId, reviewUpdatedAt, action }),
+      body: JSON.stringify({ reviewerId, reviewUpdatedAt, action, peers }),
     }
   );
 }

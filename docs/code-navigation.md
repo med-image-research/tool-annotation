@@ -11,7 +11,7 @@
 | Vẽ, kéo, resize bbox | `src/components/canvas/XrayCanvas.tsx` → `src/hooks/canvas`, `src/hooks/workstation/useWorkstationBoxActions.ts` → `src/domain/annotations` |
 | Lưu finding | `src/hooks/queries/useFindingMutations.ts` → `src/client/findings.api.ts` → `src/app/api/findings/[id]/route.ts` → `src/server/findings/findings.service.ts` |
 | Hoàn tất ca | `src/hooks/workstation/useWorkstationReviewActions.ts` → `src/app/api/cases/[imageId]/verify/route.ts` → `src/server/cases/case-verification.service.ts` |
-| Preview và duyệt reviewer | `src/components/findings/AdjudicationPanel.tsx` → `src/domain/findings/adjudication-preview.ts`, `adjudication.ts` → `src/server/findings/adjudication.service.ts` |
+| Preview và duyệt reviewer | `src/components/findings/AdjudicationPanel.tsx`, `ReviewOpinionCard.tsx` → `src/domain/findings/adjudication-preview.ts`, `review-comparison.ts`, `adjudication.ts` → `src/server/findings/adjudication.service.ts` |
 | Đồng bộ sau khi ghi | `src/hooks/queries/finding-cache.ts`, `useFindingMutations.ts` → `src/server/cases/persistence/case-summaries.repository.ts` |
 | Schema và chuyển đổi dữ liệu | `src/db/schema.ts`, `sql/schema.sql`, `sql/migrations` → `src/server/persistence/postgres/mappers.ts`; lệnh DB ở `package.json` |
 
@@ -21,8 +21,9 @@
 - “Không đồng ý” chỉ lưu quyết định rejected của reviewer. Không xóa finding, inference AI hay review người khác. API DELETE cũ được giữ để chuyển thành cùng quyết định này; không còn hàm xóa finding dùng chung trong luồng ứng dụng.
 - Vẽ bbox lưu nháp. `approved` hoặc `rejected` mới là quyết định đã đánh giá. `resolved` là trạng thái chốt bởi adjudicator; khác với `approved` của một reviewer.
 - Adjudicator chỉ đọc annotation, chấp nhận một snapshot đã lưu hoặc từ chối bản của reviewer. Ẩn nút không thay thế kiểm tra quyền ở service/API.
-- Quyết định duyệt khác với quyết định của reviewer. `getOpinionDisposition` trả accepted cho một nguồn được chọn, rejected cho mọi nguồn còn lại, hoặc kiểm tra `adjudicationRejections` theo phiên bản snapshot nếu chưa chốt. Từ chối bản không thay đổi `review.decision` của bác sĩ.
-- Preview chỉ hiện annotation của reviewer đang chọn trên finding đang chọn. Quy tắc chọn bản preview nằm trong domain, không lặp lại trong component.
+- Quyết định duyệt khác với quyết định của reviewer. `reviewDifferences` kiểm tra quyết định, phân loại, câu chữ và khung. `compareOpinions` nhóm các bản hoàn tất tương đương. `getGroupDisposition` xác định kết quả chung, `adjudicationRejections` lưu từ chối theo phiên bản từng bác sĩ. Từ chối nguồn đang được chấp nhận sẽ mở lại finding và tính lại đồng thuận, giữ nguyên `review.decision` của từng bác sĩ.
+- `ModelVisibilityControls` dùng chung cho hai vai trò. `Workstation` giữ lựa chọn từng lớp, `XrayCanvas` áp dụng bộ lọc khung bác sĩ riêng với các lớp AI.
+- Preview chỉ hiện một bộ khung đại diện cho nhóm được chọn trên finding hiện tại. Quy tắc chọn bản preview nằm trong domain, không lặp lại trong component.
 - Sau khi ghi, chi tiết ca, thống kê và bộ lọc sidebar phải được đối chiếu lại với server. Dùng chung lifecycle mutation và helper cache.
 - Reviewer tiếp tục lưu snapshot riêng sau khi adjudicator chốt. Các lệnh ghi reviewer kiểm tra trạng thái hiện tại trong SQL để giữ kết quả canonical đã `resolved`, kể cả khi service đọc dữ liệu trước thời điểm chốt.
 - Local JSON và PostgreSQL phải dùng chung quy tắc domain. Local ghi tuần tự trong một process; PostgreSQL cần kiểm tra điều kiện ngay lúc ghi.

@@ -26,6 +26,7 @@ import type {
 } from '@/lib/types/api';
 import type {
   AdjudicationAction,
+  ReviewVersion,
   FindingPatchInput,
   ReferenceFinding,
   VerificationStatus,
@@ -333,7 +334,8 @@ export async function adjudicateLocalFinding(
   user: AuthUser,
   nowIso: string,
   reviewUpdatedAt: string,
-  action: AdjudicationAction = 'accept'
+  action: AdjudicationAction = 'accept',
+  peers?: ReviewVersion[]
 ): Promise<FindingMutationResponse | null> {
   return mutateLocalStore((store) => {
     const index = store.findings.findIndex((finding) => finding.id === id);
@@ -345,7 +347,8 @@ export async function adjudicateLocalFinding(
       reviewerId,
       user,
       nowIso,
-      reviewUpdatedAt
+      reviewUpdatedAt,
+      peers
     );
     store.findings[index] = finding;
     const caseSummary = updateCaseSummary(

@@ -173,10 +173,10 @@ summary {
   background: var(--bg-control-hover);
 }
 .review-progress::-webkit-progress-value {
-  background: #10b981;
+  background: var(--accent-text);
   border-radius: 999px;
 }
 .review-progress::-moz-progress-bar {
-  background: #10b981;
+  background: var(--accent-text);
   border-radius: 999px;
 }

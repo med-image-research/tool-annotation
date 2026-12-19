@@ -1,17 +1,19 @@
 'use client';
 
 import { useId } from 'react';
-import { Check, ClipboardCheck, X, MessageSquareText } from 'lucide-react';
 import {
-  getOpinionDisposition,
-  reviewerOpinions,
-} from '@/domain/findings/adjudication';
-import {
-  getFinalReview,
-  isCommittedDecision,
-} from '@/domain/findings/consensus';
-import { isFindingMissingRequiredBoxes } from '@/domain/findings/finding-review';
-import { mapAbnormalityTag } from '@/domain/findings/abnormality';
+  AlertTriangle,
+  Users,
+  Check,
+  ClipboardCheck,
+  MessageSquareText,
+} from 'lucide-react';
+import { getGroupDisposition } from '@/domain/findings/adjudication';
+import type {
+  ReviewComparison,
+  ReviewDifference,
+} from '@/domain/findings/review-comparison';
+import { ReviewOpinionCard } from './ReviewOpinionCard';
 import type {
   AdjudicationAction,
   ReferenceFinding,
@@ -20,16 +22,58 @@ import type {
 import { AbnormalityBadge } from '@/components/ui/AbnormalityBadge';
 import { FilterBadge } from '@/components/ui/FilterBadge';
 
+const DIFFERENCES: Record<ReviewDifference, string> = {
+  decision: 'quyết định',
+  label: 'phân loại',
+  text: 'câu chữ',
+  count: 'số khung',
+  geometry: 'vị trí hoặc kích thước khung',
+};
+
+function ComparisonSummary({
+  completed,
+  differences,
+  overlap,
+}: ReviewComparison) {
+  if (completed < 2) return null;
+  const conflict = differences.length > 0;
+  const Icon = conflict ? AlertTriangle : Check;
+  return (
+    <div
+      className={`flex items-start gap-2 rounded-lg px-3 py-2 text-xs leading-5 ${conflict ? 'bg-amber-500/10 text-amber-800 dark:text-amber-300' : 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'}`}
+    >
+      <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      <div>
+        <p className="font-semibold">
+          {conflict ? 'Trái ý kiến' : `${completed} bác sĩ cùng ý kiến`}
+        </p>
+        {conflict && (
+          <p>
+            Khác nhau về {differences.map((key) => DIFFERENCES[key]).join(', ')}
+            .
+          </p>
+        )}
+        {overlap !== null && (
+          <p title="Diện tích giao chia cho diện tích hợp của hai khung">
+            Độ chồng lấp (IoU) {Number((overlap * 100).toFixed(1))}%
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 interface AdjudicationPanelProps {
   width: number;
   findings: ReferenceFinding[];
   activeFindingId: string | null;
   previewUserId: string | null;
+  comparison: ReviewComparison;
   saving: boolean;
   error: string | null;
   onSelectFinding: (id: string) => void;
   onPreview: (review: FindingReview) => void;
-  onDecision: (review: FindingReview, action: AdjudicationAction) => void;
+  onDecision: (group: FindingReview[], action: AdjudicationAction) => void;
 }
 
 export function AdjudicationPanel({
@@ -37,6 +81,7 @@ export function AdjudicationPanel({
   findings,
   activeFindingId,
   previewUserId,
+  comparison,
   saving,
   error,
   onSelectFinding,
@@ -46,8 +91,7 @@ export function AdjudicationPanel({
   const previewGroupId = useId();
   const finding =
     findings.find((item) => item.id === activeFindingId) ?? findings[0];
-  const opinions = finding ? reviewerOpinions(finding) : [];
-  const finalReview = getFinalReview(finding?.reviews ?? []);
+  const { groups } = comparison;
   const resolvedCount = findings.filter(
     (item) => item.consensusStatus === 'resolved'
   ).length;
@@ -84,6 +128,18 @@ export function AdjudicationPanel({
             >
               <span className="inline-flex items-center gap-1">
                 {item.rfLabel}
+                {item.consensusStatus === 'conflict' && (
+                  <AlertTriangle
+                    aria-label="Trái ý kiến"
+                    className="size-3 text-amber-600 dark:text-amber-300"
+                  />
+                )}
+                {item.consensusStatus === 'agreed' && (
+                  <Users
+                    aria-label="Cùng ý kiến"
+                    className="size-3 text-emerald-700 dark:text-emerald-300"
+                  />
+                )}
                 {item.consensusStatus === 'resolved' && (
                   <Check aria-label="Đã duyệt" className="size-3" />
                 )}
@@ -92,7 +148,10 @@ export function AdjudicationPanel({
           ))}
         </div>
       </div>
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+      <div
+        key={finding?.id}
+        className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4"
+      >
         {finding && (
           <div className="space-y-2 pb-1">
             <div className="flex items-center gap-2">
@@ -104,10 +163,7 @@ export function AdjudicationPanel({
             <p className="text-sm leading-relaxed text-[var(--text-primary)]">
               {finding.originalFindingText || finding.findingText}
             </p>
-            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-              Chọn thẻ reviewer để xem khung. Chấp nhận một bản sẽ tự đánh dấu
-              các bản còn lại là Không đồng ý.
-            </p>
+            <ComparisonSummary {...comparison} />
           </div>
         )}
         {error && (
@@ -118,7 +174,7 @@ export function AdjudicationPanel({
             {error}
           </p>
         )}
-        {opinions.length === 0 && (
+        {groups.length === 0 && (
           <div className="rounded-xl border border-dashed border-[var(--border-strong)] px-4 py-10 text-center">
             <MessageSquareText
               aria-hidden="true"
@@ -132,124 +188,26 @@ export function AdjudicationPanel({
             </p>
           </div>
         )}
-        {opinions.map((review) => {
-          const previewing = previewUserId === review.userId;
-          const disposition = finding
-            ? getOpinionDisposition(finding, review)
-            : 'pending';
-          const accepted = disposition === 'accepted';
-          const rejected = disposition === 'rejected';
-          const previewId = `${previewGroupId}-${review.userId}`;
-          const abnormality = mapAbnormalityTag(review.abnormalityTagSnapshot);
-          const missingBoxes =
-            review.decision === 'approved' &&
-            isFindingMissingRequiredBoxes({
-              abnormalityStatus: abnormality.status,
-              boxes: review.boxesSnapshot,
-            });
-          const canAccept =
-            isCommittedDecision(review.decision) && !missingBoxes;
-          return (
-            <section
-              key={review.userId}
-              aria-label={`Đánh giá của ${review.displayName}`}
-              data-adjudication={disposition}
-              className={`overflow-hidden rounded-xl border ${previewing ? 'border-[var(--accent-border)] bg-[var(--bg-card-active)]' : 'border-[var(--border-main)] bg-[var(--bg-card)]'}`}
-            >
-              <div className="relative">
-                <input
-                  id={previewId}
-                  type="radio"
-                  name={`${previewGroupId}-${finding?.id}`}
-                  value={review.userId}
-                  checked={previewing}
-                  onChange={() => onPreview(review)}
-                  className="peer sr-only"
-                />
-                <label
-                  htmlFor={previewId}
-                  className="absolute inset-0 cursor-pointer rounded-t-xl peer-focus-visible:outline-2 peer-focus-visible:outline-offset-[-2px] peer-focus-visible:outline-[var(--accent-text)]"
-                >
-                  <span className="sr-only">
-                    Xem khung của {review.displayName}
-                  </span>
-                </label>
-                <div className="pointer-events-none space-y-3 p-3.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h3 className="break-words text-sm font-semibold text-[var(--text-primary)]">
-                        {review.displayName}
-                      </h3>
-                      <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                        {review.boxesSnapshot.length} bbox
-                      </p>
-                    </div>
-                    <span
-                      className={`shrink-0 rounded-md px-2 py-1 text-[11px] font-medium ${review.decision === 'draft' ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300' : review.decision === 'rejected' ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300' : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'}`}
-                    >
-                      {review.decision === 'draft'
-                        ? 'Bản nháp'
-                        : review.decision === 'rejected'
-                          ? 'Reviewer: Không đồng ý'
-                          : 'Reviewer: Xác nhận'}
-                    </span>
-                  </div>
-                  <AbnormalityBadge status={abnormality.status} />
-                  <p className="text-[13px] leading-relaxed text-[var(--text-primary)]">
-                    {review.findingTextSnapshot}
-                  </p>
-                  {review.note && (
-                    <blockquote className="whitespace-pre-wrap border-l-2 border-[var(--border-strong)] pl-3 text-xs leading-relaxed text-[var(--text-secondary)]">
-                      {review.note}
-                    </blockquote>
-                  )}
-                  {!canAccept && (
-                    <p className="text-xs text-[var(--text-muted)]">
-                      {missingBoxes
-                        ? 'Thiếu bbox tổn thương.'
-                        : 'Đang làm, chưa thể duyệt.'}
-                    </p>
-                  )}
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2 border-t border-[var(--border-main)] px-3.5 py-2.5">
-                <button
-                  type="button"
-                  aria-pressed={accepted}
-                  disabled={saving || !canAccept || accepted}
-                  onClick={() => {
-                    onPreview(review);
-                    onDecision(review, 'accept');
-                  }}
-                  className={`flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium transition-colors disabled:cursor-default disabled:aria-[pressed=false]:opacity-45 ${accepted ? 'bg-emerald-700 text-white' : 'border border-[var(--border-main)] text-[var(--accent-text)] hover:bg-[var(--accent-bg)]'}`}
-                >
-                  {accepted && (
-                    <Check aria-hidden="true" className="size-3.5" />
-                  )}
-                  Chấp nhận
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={rejected}
-                  disabled={
-                    saving ||
-                    !isCommittedDecision(review.decision) ||
-                    rejected ||
-                    finalReview?.sourceReviewUserId === review.userId
-                  }
-                  onClick={() => {
-                    onPreview(review);
-                    onDecision(review, 'reject');
-                  }}
-                  className={`flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium transition-colors disabled:cursor-default disabled:aria-[pressed=false]:opacity-45 ${rejected ? 'bg-rose-700 text-white' : 'border border-[var(--border-main)] text-[var(--text-secondary)] hover:border-rose-500/40 hover:text-rose-600'}`}
-                >
-                  {rejected && <X aria-hidden="true" className="size-3.5" />}
-                  Không đồng ý
-                </button>
-              </div>
-            </section>
-          );
-        })}
+        {finding &&
+          groups.map((group, index) => (
+            <ReviewOpinionCard
+              key={group[0].userId}
+              group={group}
+              disposition={getGroupDisposition(finding, group)}
+              previewGroupId={previewGroupId}
+              previewing={group.some(
+                (review) => review.userId === previewUserId
+              )}
+              otherText={
+                groups.length === 2 && comparison.differences.includes('text')
+                  ? groups[1 - index][0].findingTextSnapshot
+                  : undefined
+              }
+              saving={saving}
+              onPreview={onPreview}
+              onDecision={onDecision}
+            />
+          ))}
       </div>
     </aside>
   );

@@ -19,6 +19,7 @@ import type {
   SelectedAiBoxRef,
   SelectedBoxRef,
 } from '@/lib/canvas/types';
+import type { OverlayControls } from './ModelVisibilityControls';
 import { CanvasToolbar } from '@/components/canvas/CanvasToolbar';
 import { CanvasBoxesOverlay } from './CanvasBoxesOverlay';
 
@@ -30,9 +31,7 @@ interface XrayCanvasProps {
   findings: ReferenceFinding[];
   activeFindingId: string | null;
   selectedBox: SelectedBoxRef | null;
-  selectedModels: ReadonlySet<string>;
-  availableModels: string[];
-  onToggleModel: (model: string) => void;
+  overlays: OverlayControls;
   inferences?: ModelInference[];
   tool: CanvasTool;
   showAllBoxes: boolean;
@@ -70,9 +69,7 @@ export function XrayCanvas({
   findings,
   activeFindingId,
   selectedBox,
-  selectedModels,
-  availableModels,
-  onToggleModel,
+  overlays,
   inferences,
   tool,
   showAllBoxes,
@@ -93,6 +90,7 @@ export function XrayCanvas({
   onContrastChange,
   onResetEnhancements,
 }: XrayCanvasProps) {
+  const { selectedModels, showDoctorBoxes } = overlays;
   const containerRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
 
@@ -200,7 +198,7 @@ export function XrayCanvas({
   const visibleFindings = getFindingOverlays(
     findings,
     activeFinding?.id ?? null,
-    showAllBoxes
+    showAllBoxes && showDoctorBoxes
   ).map((finding) =>
     finding.id === boxPreview?.findingId
       ? {
@@ -248,9 +246,7 @@ export function XrayCanvas({
     <section className="flex-1 min-w-0 min-h-0 flex flex-col bg-[var(--bg-viewport)] relative overflow-hidden">
       <CanvasToolbar
         readOnly={readOnly}
-        models={availableModels}
-        selectedModels={selectedModels}
-        onToggleModel={onToggleModel}
+        overlays={overlays}
         tool={effectiveTool}
         canDraw={canDrawActive}
         spacePressed={spacePressed}

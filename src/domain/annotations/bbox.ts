@@ -20,14 +20,15 @@ export const MIN_BOX_SIZE = 0.012;
 export const MIN_SCALE = 0.08;
 export const MAX_SCALE = 8;
 
-export function boxesEqual(a: BoundingBox[], b: BoundingBox[]): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) {
-    for (let j = 0; j < 4; j++) {
-      if (Math.abs(a[i][j] - b[i][j]) > 0.0002) return false;
-    }
+export function boxEqual(a: BoundingBox, b: BoundingBox): boolean {
+  for (let i = 0; i < 4; i++) {
+    if (Math.abs(a[i] - b[i]) > 0.0002) return false;
   }
   return true;
+}
+
+export function boxesEqual(a: BoundingBox[], b: BoundingBox[]): boolean {
+  return a.length === b.length && a.every((box, i) => boxEqual(box, b[i]));
 }
 
 export function moveBox(

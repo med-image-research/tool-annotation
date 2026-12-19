@@ -1,6 +1,6 @@
 import { isFindingMissingRequiredBoxes } from './finding-review';
 import { mapAbnormalityTag } from './abnormality';
-import { boxesEqual } from '../annotations/bbox';
+import { reviewDifferences } from './review-comparison';
 import type { AuthUser } from '@/lib/types/auth';
 import type {
   ConsensusStatus,
@@ -17,6 +17,16 @@ export function isAdjudicatorUser(
     (user.role === 'adjudicator' ||
       user.role === 'admin' ||
       user.reviewerSlot === 3)
+  );
+}
+
+export function isAdjudicatorReview(review: FindingReview): boolean {
+  return (
+    review.isFinalResolution ||
+    isAdjudicatorUser({
+      role: review.userRole ?? 'reviewer',
+      reviewerSlot: review.reviewerSlot,
+    })
   );
 }
 
@@ -49,13 +59,21 @@ export function mergeFindingReview(
 export function getFinalReview(
   reviews: FindingReview[]
 ): FindingReview | undefined {
-  return reviews
-    .filter(
-      (review) =>
-        (review.isFinalResolution || review.reviewerSlot === 3) &&
-        isCommittedDecision(review.decision)
-    )
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  // A withdrawal is stored as an adjudicator draft. It supersedes earlier
+  // resolutions even when another adjudicator authored them.
+  let latest: FindingReview | undefined;
+  for (const review of reviews) {
+    const resolution =
+      (review.isFinalResolution || review.reviewerSlot === 3) &&
+      isCommittedDecision(review.decision);
+    const withdrawal =
+      review.decision === 'draft' &&
+      isAdjudicatorReview(review) &&
+      review.adjudicationRejections?.length;
+    if (!resolution && !withdrawal) continue;
+    if (!latest || review.updatedAt > latest.updatedAt) latest = review;
+  }
+  return latest && isCommittedDecision(latest.decision) ? latest : undefined;
 }
 
 export function evaluateFindingConsensus(reviews: FindingReview[]): {
@@ -73,8 +91,9 @@ export function evaluateFindingConsensus(reviews: FindingReview[]): {
     };
   }
 
-  const committedReviews = reviews.filter((review) =>
-    isCommittedDecision(review.decision)
+  const committedReviews = reviews.filter(
+    (review) =>
+      !isAdjudicatorReview(review) && isCommittedDecision(review.decision)
   );
   if (committedReviews.length === 0) {
     return {
@@ -91,14 +110,9 @@ export function evaluateFindingConsensus(reviews: FindingReview[]): {
     };
   }
   const [first] = committedReviews;
-  const agreed = committedReviews.every(
-    (review) =>
-      review.decision === first.decision &&
-      review.findingTextSnapshot.trim() === first.findingTextSnapshot.trim() &&
-      review.abnormalityTagSnapshot.trim() ===
-        first.abnormalityTagSnapshot.trim() &&
-      boxesEqual(review.boxesSnapshot, first.boxesSnapshot)
-  );
+  const agreed = committedReviews
+    .slice(1)
+    .every((review) => reviewDifferences(first, review).length === 0);
 
   if (agreed) {
     return {

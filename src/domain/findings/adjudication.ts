@@ -2,12 +2,18 @@ import type { AuthUser } from '@/lib/types/auth';
 import type {
   FindingReview,
   OpinionDisposition,
+  ReviewVersion,
   ReferenceFinding,
 } from '@/lib/types/findings';
-import { boxesEqual } from '@/domain/annotations/bbox';
+import {
+  combinedNotes,
+  groupOpinions,
+  reviewDifferences,
+} from './review-comparison';
 import { mapAbnormalityTag } from './abnormality';
 import {
   isAdjudicatorUser,
+  isAdjudicatorReview,
   getFinalReview,
   isCommittedDecision,
   mergeFindingReview,
@@ -38,10 +44,7 @@ export function assertReviewerWrite(user?: AuthUser | null) {
 
 export function reviewerOpinions(finding: ReferenceFinding): FindingReview[] {
   return (finding.reviews ?? []).filter(
-    (review) =>
-      !review.isFinalResolution &&
-      review.reviewerSlot !== 3 &&
-      (!review.userRole || review.userRole === 'reviewer')
+    (review) => !isAdjudicatorReview(review)
   );
 }
 
@@ -49,14 +52,16 @@ function getAdjudicationSource(
   finding: ReferenceFinding,
   reviewerId: string,
   adjudicator: AuthUser,
-  expectedReviewUpdatedAt?: string
-): FindingReview {
+  expectedReviewUpdatedAt?: string,
+  peers?: ReviewVersion[]
+) {
   if (!isAdjudicatorUser(adjudicator)) {
     throw new ReviewPermissionError('Chỉ adjudicator được duyệt đánh giá.');
   }
-  const source = reviewerOpinions(finding).find(
-    (review) => review.userId === reviewerId && review.userId !== adjudicator.id
+  const opinions = reviewerOpinions(finding).filter(
+    (r) => r.userId !== adjudicator.id
   );
+  const source = opinions.find((review) => review.userId === reviewerId);
   if (!source || !isCommittedDecision(source.decision)) {
     throw new InvalidAdjudicationError(
       'Đánh giá chưa hoàn tất hoặc không còn tồn tại. Hãy tải lại.'
@@ -68,7 +73,42 @@ function getAdjudicationSource(
       409
     );
   }
-  return source;
+  const group = groupOpinions(opinions).groups.find((members) =>
+    members.includes(source)
+  );
+  if (!group)
+    throw new InvalidAdjudicationError('Không tìm thấy nhóm đánh giá.', 409);
+  if (peers) {
+    const expected = new Map(
+      peers.map((p) => [p.reviewerId, p.reviewUpdatedAt])
+    );
+    if (
+      expected.size !== peers.length ||
+      expected.size !== group.length - 1 ||
+      group.some((r) => r !== source && expected.get(r.userId) !== r.updatedAt)
+    ) {
+      throw new InvalidAdjudicationError(
+        'Nhóm đánh giá đã thay đổi. Hãy kiểm tra lại trước khi duyệt.',
+        409
+      );
+    }
+  }
+  const previous = finding.reviews?.find((r) => r.userId === adjudicator.id);
+  const otherRejections = (previous?.adjudicationRejections ?? []).filter(
+    (item) => !group.some((r) => r.userId === item.reviewerId)
+  );
+  return { source, group, otherRejections };
+}
+
+export function isOpinionMissingBoxes(review: FindingReview): boolean {
+  return (
+    review.decision === 'approved' &&
+    isFindingMissingRequiredBoxes({
+      abnormalityStatus: mapAbnormalityTag(review.abnormalityTagSnapshot)
+        .status,
+      boxes: review.boxesSnapshot,
+    })
+  );
 }
 
 /** Copy the saved review, never annotation data submitted by the adjudicator. */
@@ -77,14 +117,21 @@ export function acceptReviewerOpinion(
   reviewerId: string,
   adjudicator: AuthUser,
   nowIso: string,
-  expectedReviewUpdatedAt?: string
+  expectedReviewUpdatedAt?: string,
+  peers?: ReviewVersion[]
 ): ReferenceFinding {
-  const source = getAdjudicationSource(
+  const { source, group, otherRejections } = getAdjudicationSource(
     finding,
     reviewerId,
     adjudicator,
-    expectedReviewUpdatedAt
+    expectedReviewUpdatedAt,
+    peers
   );
+  if (isOpinionMissingBoxes(source)) {
+    throw new InvalidAdjudicationError(
+      'Đánh giá bất thường chưa có bbox nên chưa thể duyệt.'
+    );
+  }
   const abnormality = mapAbnormalityTag(source.abnormalityTagSnapshot);
   const accepted: ReferenceFinding = {
     ...finding,
@@ -94,17 +141,9 @@ export function acceptReviewerOpinion(
     boxes: source.boxesSnapshot.map((box) => [...box] as typeof box),
     boxScores: source.boxesSnapshot.map(() => null),
     boxCount: source.boxesSnapshot.length,
-    doctorNote: source.note,
+    doctorNote: combinedNotes(group),
     updatedAt: nowIso,
   };
-  if (
-    source.decision === 'approved' &&
-    isFindingMissingRequiredBoxes(accepted)
-  ) {
-    throw new InvalidAdjudicationError(
-      'Đánh giá bất thường chưa có bbox nên chưa thể duyệt.'
-    );
-  }
   const finalReview = {
     ...createReviewSnapshot(
       accepted,
@@ -114,6 +153,7 @@ export function acceptReviewerOpinion(
       nowIso
     ),
     sourceReviewUserId: source.userId,
+    adjudicationRejections: otherRejections,
   };
   return {
     ...accepted,
@@ -127,57 +167,55 @@ export function rejectReviewerOpinion(
   reviewerId: string,
   adjudicator: AuthUser,
   nowIso: string,
-  expectedReviewUpdatedAt?: string
+  expectedReviewUpdatedAt?: string,
+  peers?: ReviewVersion[]
 ): ReferenceFinding {
-  const source = getAdjudicationSource(
+  const { group, otherRejections } = getAdjudicationSource(
     finding,
     reviewerId,
     adjudicator,
-    expectedReviewUpdatedAt
+    expectedReviewUpdatedAt,
+    peers
   );
   const final = getFinalReview(finding.reviews ?? []);
-  if (final?.sourceReviewUserId === reviewerId) {
-    throw new InvalidAdjudicationError(
-      'Bản này đang được chọn. Chấp nhận bản khác để thay thế.',
-      409
-    );
-  }
-  if (final?.sourceReviewUserId) return finding; // Every other source is already refused.
-  const previous = finding.reviews?.find(
-    (review) => review.userId === adjudicator.id
-  );
-  const rejection = { reviewerId, reviewUpdatedAt: source.updatedAt };
+  if (
+    final?.sourceReviewUserId &&
+    !group.some(
+      (r) =>
+        r.userId === final.sourceReviewUserId || isAcceptedOpinion(r, final)
+    )
+  )
+    return finding;
   const review: FindingReview = {
     ...createReviewSnapshot(finding, adjudicator, 'draft', false, nowIso),
     sourceReviewUserId: null,
     adjudicationRejections: [
-      ...(previous?.adjudicationRejections ?? []).filter(
-        (item) => item.reviewerId !== reviewerId
-      ),
-      rejection,
+      ...otherRejections,
+      ...group.map((r) => ({
+        reviewerId: r.userId,
+        reviewUpdatedAt: r.updatedAt,
+      })),
     ],
   };
+  const merged = mergeFindingReview(finding.reviews ?? [], review);
   return {
     ...finding,
-    reviews: mergeFindingReview(finding.reviews ?? [], review).reviews,
+    ...(final ? merged : { reviews: merged.reviews }),
     updatedAt: nowIso,
   };
 }
 
 export function getOpinionDisposition(
   finding: ReferenceFinding,
-  review: FindingReview
+  review: FindingReview,
+  final = getFinalReview(finding.reviews ?? [])
 ): OpinionDisposition {
-  const final = getFinalReview(finding.reviews ?? []);
   if (isAcceptedOpinion(review, final)) return 'accepted';
   if (final?.sourceReviewUserId && final.sourceReviewUserId !== review.userId)
     return 'rejected';
   const refused = finding.reviews?.some(
     (author) =>
-      isAdjudicatorUser({
-        role: author.userRole ?? 'reviewer',
-        reviewerSlot: author.reviewerSlot,
-      }) &&
+      isAdjudicatorReview(author) &&
       author.adjudicationRejections?.some(
         (item) =>
           item.reviewerId === review.userId &&
@@ -187,17 +225,27 @@ export function getOpinionDisposition(
   return refused ? 'rejected' : 'pending';
 }
 
+export function getGroupDisposition(
+  finding: ReferenceFinding,
+  group: FindingReview[]
+): OpinionDisposition {
+  const final = getFinalReview(finding.reviews ?? []);
+  const [first, ...others] = group;
+  if (!first) return 'pending';
+  const state = getOpinionDisposition(finding, first, final);
+  return others.every((r) => getOpinionDisposition(finding, r, final) === state)
+    ? state
+    : 'pending';
+}
+
 /** A reviewer may continue editing after adjudication; badge only the saved version. */
 export function isAcceptedOpinion(
   review: FindingReview,
   final?: FindingReview
 ): boolean {
-  return (
-    final?.sourceReviewUserId === review.userId &&
-    final.decision === review.decision &&
-    final.findingTextSnapshot === review.findingTextSnapshot &&
-    final.abnormalityTagSnapshot === review.abnormalityTagSnapshot &&
-    final.note === review.note &&
-    boxesEqual(final.boxesSnapshot, review.boxesSnapshot)
+  return Boolean(
+    final?.sourceReviewUserId &&
+    review.updatedAt <= final.updatedAt &&
+    reviewDifferences(review, final).length === 0
   );
 }

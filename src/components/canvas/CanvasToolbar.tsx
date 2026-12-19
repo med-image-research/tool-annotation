@@ -11,16 +11,17 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { ModelVisibilityControls } from './ModelVisibilityControls';
+import {
+  ModelVisibilityControls,
+  type OverlayControls,
+} from './ModelVisibilityControls';
 import type { CanvasTool } from '@/lib/canvas/types';
 import { ImageAdjustments } from './ImageAdjustments';
 import { useToolbarNavigation } from '@/hooks/ui/useToolbarNavigation';
 
 interface CanvasToolbarProps {
   readOnly?: boolean;
-  models: string[];
-  selectedModels: ReadonlySet<string>;
-  onToggleModel: (model: string) => void;
+  overlays: OverlayControls;
   tool: CanvasTool;
   canDraw: boolean;
   spacePressed: boolean;
@@ -44,9 +45,7 @@ interface CanvasToolbarProps {
 
 export function CanvasToolbar({
   readOnly = false,
-  models,
-  selectedModels,
-  onToggleModel,
+  overlays,
   tool,
   canDraw,
   spacePressed,
@@ -76,7 +75,7 @@ export function CanvasToolbar({
         role="toolbar"
         aria-label="Công cụ ảnh"
         {...{ focusgroup: 'toolbar wrap' }}
-        className="px-2 py-1 flex items-center gap-1.5"
+        className="px-2 py-1 flex flex-wrap items-center gap-1.5"
       >
         <div className="flex items-center gap-0.5 bg-[var(--bg-control)] p-0.5 rounded-lg border border-[var(--border-main)]">
           <button
@@ -214,12 +213,8 @@ export function CanvasToolbar({
           </button>
         )}
       </div>
-      <div className="px-2 py-0.5 border-t border-[var(--border-main)]">
-        <ModelVisibilityControls
-          models={models}
-          selectedModels={selectedModels}
-          onToggleModel={onToggleModel}
-        />
+      <div className="px-1 py-0.5 border-t border-[var(--border-main)]">
+        <ModelVisibilityControls {...overlays} />
       </div>
     </div>
   );
