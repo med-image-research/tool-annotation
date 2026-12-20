@@ -1,29 +1,28 @@
-export async function replaceModelInferences(
-  sql,
-  rows,
-  batchModelPairs,
-  options = {}
-) {
-  if (rows.length === 0) return;
-  const replaceByModel = Boolean(options.replaceByModel);
-  if (replaceByModel && batchModelPairs.length === 0) {
-    throw new Error('Model replacement requires at least one batch/model pair');
+export async function replaceModelInferences(sql, modelName, rows) {
+  const normalizedModel = String(modelName ?? '').trim();
+  if (!normalizedModel) {
+    throw new Error('Model replacement requires a non-empty modelName');
   }
-  const modelPayload = JSON.stringify(
-    [...new Set(batchModelPairs.map((p) => p.model_name))].map(
-      (model_name) => ({ model_name })
-    )
-  );
-  const pairPayload = JSON.stringify(batchModelPairs);
+  if (!Array.isArray(rows) || rows.length === 0) {
+    throw new Error(`No inference rows provided for ${normalizedModel}`);
+  }
+  for (const row of rows) {
+    if (row.model_name !== normalizedModel) {
+      throw new Error(
+        `Row model "${row.model_name}" does not match target model "${normalizedModel}"`
+      );
+    }
+    if (!row.finding_id) {
+      throw new Error(
+        `Inference row for ${normalizedModel} (${row.image_id}) is missing finding_id`
+      );
+    }
+  }
+
   const queries = [
-    replaceByModel
-      ? sql`DELETE FROM model_inferences mi
-        USING jsonb_to_recordset(${modelPayload}::jsonb) AS x(model_name text)
-        WHERE mi.model_name = x.model_name`
-      : sql`DELETE FROM model_inferences mi
-        USING jsonb_to_recordset(${pairPayload}::jsonb) AS x(run_batch_id text, model_name text)
-        WHERE mi.run_batch_id = x.run_batch_id AND mi.model_name = x.model_name`,
+    sql`DELETE FROM model_inferences WHERE model_name = ${normalizedModel}`,
   ];
+
   for (let i = 0; i < rows.length; i += 1000) {
     const payload = JSON.stringify(
       rows.slice(i, i + 1000).map((row) => ({
@@ -34,7 +33,7 @@ export async function replaceModelInferences(
         model_version: row.model_version,
         predicted_finding: row.predicted_finding,
         predicted_boxes: row.predicted_boxes,
-        is_selected: row.is_selected,
+        is_selected: Boolean(row.is_selected),
       }))
     );
     queries.push(sql`
@@ -49,6 +48,20 @@ export async function replaceModelInferences(
       )
     `);
   }
-  // The previous batch remains intact if any insert fails.
+
+  // Previous predictions for this model remain intact if any insert chunk fails.
   await sql.transaction(queries);
+}
+
+export async function cleanupStaleInferences(sql, allowedModelNames) {
+  if (!Array.isArray(allowedModelNames) || allowedModelNames.length === 0) {
+    throw new Error('cleanupStaleInferences requires at least one allowed model');
+  }
+  const deleted = await sql`
+    DELETE FROM model_inferences
+    WHERE NOT (model_name = ANY(${allowedModelNames}::text[]))
+       OR finding_id IS NULL
+    RETURNING id
+  `;
+  return deleted.length;
 }

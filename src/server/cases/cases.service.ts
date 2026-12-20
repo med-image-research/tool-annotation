@@ -50,7 +50,7 @@ export async function listCases(
   );
   const filter: CaseFilter = params.filter ?? 'all';
   const split: SplitFilter = params.split ?? 'all';
-  const q = (params.q ?? '').trim();
+  const q = (params.q ?? '').normalize('NFC').trim();
   const modelFilter = params.model ?? 'both';
 
   if (!hasDatabase()) {

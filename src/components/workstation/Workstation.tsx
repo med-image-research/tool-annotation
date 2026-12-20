@@ -118,9 +118,10 @@ export function Workstation({
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   useEffect(() => {
+    const trimmed = searchInput.trim();
     const timer = window.setTimeout(
-      () => setDebouncedQuery(searchInput.trim()),
-      200
+      () => setDebouncedQuery(trimmed),
+      trimmed ? 200 : 0
     );
     return () => window.clearTimeout(timer);
   }, [searchInput]);

@@ -3,7 +3,10 @@ import { and, sql, type SQL } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { mapRawCaseSummaryRow } from '@/server/persistence/postgres/mappers';
 import type { CaseFilter, DatasetStats, SplitFilter } from '@/lib/types/cases';
-import { modelInferenceFilterSql } from './cases.filters';
+import {
+  escapeIlikePattern,
+  modelInferenceFilterSql,
+} from './cases.filters';
 
 interface ReviewerCasesParams {
   userId: string;
@@ -21,7 +24,7 @@ export function reviewerCasesQuery(params: ReviewerCasesParams): SQL {
   const conditions: SQL[] = [];
   if (params.split !== 'all') conditions.push(sql`s.split = ${params.split}`);
   if (params.q) {
-    const pattern = `%${params.q.replace(/[\\%_]/g, '\\$&')}%`;
+    const pattern = escapeIlikePattern(params.q);
     conditions.push(
       sql`(s.image_id ILIKE ${pattern} OR s.preview_text ILIKE ${pattern} OR s.raw_finding_text ILIKE ${pattern})`
     );

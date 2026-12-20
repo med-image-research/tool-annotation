@@ -1,27 +1,41 @@
 import { neon } from '@neondatabase/serverless';
 import { loadEnvVar } from './lib/env.mjs';
-import { MODEL_SOURCES, loadModelSource } from './lib/inference-sources.mjs';
-import { replaceModelInferences } from './lib/inference-import.repository.mjs';
+import {
+  MODEL_SOURCES,
+  loadModelSource,
+  selectModelSources,
+} from './lib/inference-sources.mjs';
+import {
+  cleanupStaleInferences,
+  replaceModelInferences,
+} from './lib/inference-import.repository.mjs';
 
 async function main() {
+  const selectedSources = selectModelSources(process.argv.slice(2));
   const databaseUrl = await loadEnvVar('DATABASE_URL');
   if (!databaseUrl) throw new Error('DATABASE_URL not found');
   const sql = neon(databaseUrl);
   const referenceFindings = await sql`
-    SELECT id, image_id, finding_text, original_finding_text
+    SELECT id, image_id, finding_text, original_finding_text, abnormality_status
     FROM reference_findings
   `;
 
-  // Validate all sources before changing any model in the database.
-  const sources = [];
-  for (const source of MODEL_SOURCES) {
-    sources.push(await loadModelSource(source, referenceFindings));
+  // Validate all selected sources before mutating any model in the database.
+  const preparedSources = [];
+  for (const source of selectedSources) {
+    preparedSources.push(await loadModelSource(source, referenceFindings));
   }
 
-  for (const { source, rows, batchModelPairs, stats } of sources) {
-    await replaceModelInferences(sql, rows, batchModelPairs, {
-      replaceByModel: true,
-    });
+  const prunedRows = await cleanupStaleInferences(
+    sql,
+    MODEL_SOURCES.map((source) => source.modelName)
+  );
+  if (prunedRows > 0) {
+    console.log(JSON.stringify({ prunedStaleRows: prunedRows }));
+  }
+
+  for (const { source, rows, stats } of preparedSources) {
+    await replaceModelInferences(sql, source.modelName, rows);
     console.log(
       JSON.stringify({
         modelName: source.modelName,

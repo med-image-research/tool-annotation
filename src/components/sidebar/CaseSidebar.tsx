@@ -26,6 +26,14 @@ const REVIEW_FILTERS: { id: CaseFilter; label: string }[] = [
   { id: 'all', label: 'Tất cả' },
 ];
 
+function getEmptyStateMessage(filter: CaseFilter, searchQuery: string): string {
+  if (searchQuery.trim()) return 'Không có ca chụp nào khớp từ khóa tìm kiếm.';
+  if (filter === 'conflict') {
+    return 'Chưa có ca nào có ý kiến khác nhau giữa các bác sĩ.';
+  }
+  return 'Không có ca chụp nào khớp bộ lọc.';
+}
+
 interface CaseSidebarProps {
   reviewQueue?: boolean;
   width: number;
@@ -66,6 +74,7 @@ export function CaseSidebar({
   onSelectCase,
 }: CaseSidebarProps) {
   const listRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const totalPages = Math.max(1, Math.ceil(totalMatched / limit));
   const selectedIndex = cases.findIndex((c) => c.imageId === selectedImageId);
 
@@ -79,7 +88,7 @@ export function CaseSidebar({
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: 0 });
-  }, [page, filter]);
+  }, [page, filter, searchQuery]);
 
   useEffect(() => {
     if (selectedIndex >= 0) {
@@ -101,19 +110,34 @@ export function CaseSidebar({
               className="size-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
             />
             <TextField
+              ref={searchInputRef}
               density="compact"
               type="search"
+              name="q"
               aria-label="Tìm mã ca hoặc tổn thương"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              enterKeyHint="search"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && searchQuery) {
+                  e.preventDefault();
+                  onSearchChange('');
+                }
+              }}
               placeholder="Tìm mã VX hoặc tổn thương..."
-              className="pl-8 pr-7"
+              className="pl-8 pr-8"
             />
             {searchQuery && (
               <IconButton
                 variant="ghost"
                 size="sm"
-                onClick={() => onSearchChange('')}
+                onClick={() => {
+                  onSearchChange('');
+                  searchInputRef.current?.focus();
+                }}
                 aria-label="Xóa tìm kiếm"
                 className="absolute right-0.5 top-1/2 -translate-y-1/2"
               >
@@ -171,9 +195,7 @@ export function CaseSidebar({
         {cases.length === 0 && !loadingList ? (
           <div className="py-12 px-4 text-center space-y-2.5">
             <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-              {filter === 'conflict'
-                ? 'Chưa có ca nào có ý kiến khác nhau giữa các bác sĩ.'
-                : 'Không có ca chụp nào khớp bộ lọc.'}
+              {getEmptyStateMessage(filter, searchQuery)}
             </p>
             {filter !== 'all' && (
               <button

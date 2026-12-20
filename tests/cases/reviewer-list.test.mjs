@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
 import test from 'node:test';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import { createElement } from 'react';
@@ -13,6 +14,7 @@ const { reviewerCasesQuery } = load(
 const { deriveViewerCaseSummary } = load('domain/cases/viewer-summary.ts');
 const { applyFindingPatch } = load('domain/findings/finding-updates.ts');
 const { CaseListItem } = load('components/sidebar/CaseListItem.tsx');
+const { CaseSidebar } = load('components/sidebar/CaseSidebar.tsx');
 
 test('reviewer list isolates snapshots before aggregation and paginates in the database', () => {
   const dialect = new PgDialect();
@@ -81,4 +83,49 @@ test('AI totals count model predictions even before a doctor creates any reviews
     if (modelFilter === 'off')
       assert.match(query.sql, /FROM model_inferences WHERE FALSE/);
   }
+});
+
+test('sidebar search keeps one custom clear button and suppresses the native WebKit search clear button', async () => {
+  const baseProps = {
+    width: 395,
+    currentUser: reviewer,
+    cases: [],
+    totalMatched: 0,
+    page: 1,
+    limit: 120,
+    selectedImageId: null,
+    filter: 'all',
+    loadingList: false,
+    listError: false,
+    onRetryList() {},
+    onFilterChange() {},
+    onSearchChange() {},
+    onPageChange() {},
+    onSelectCase() {},
+  };
+
+  const emptyHtml = renderToStaticMarkup(
+    createElement(CaseSidebar, { ...baseProps, searchQuery: '' })
+  );
+  assert.equal((emptyHtml.match(/aria-label="Xóa tìm kiếm"/g) ?? []).length, 0);
+
+  const populatedHtml = renderToStaticMarkup(
+    createElement(CaseSidebar, { ...baseProps, searchQuery: 'VX-000001' })
+  );
+  assert.equal(
+    (populatedHtml.match(/aria-label="Xóa tìm kiếm"/g) ?? []).length,
+    1
+  );
+  assert.match(populatedHtml, /type="search"/);
+  assert.match(populatedHtml, /autoCorrect="off"|autocorrect="off"/);
+  assert.match(populatedHtml, /enterKeyHint="search"|enterkeyhint="search"/);
+
+  const css = await fs.readFile(
+    new URL('../../src/app/globals.css', import.meta.url),
+    'utf8'
+  );
+  assert.match(
+    css,
+    /input\[type='search'\]::-webkit-search-cancel-button[\s\S]*display:\s*none/
+  );
 });

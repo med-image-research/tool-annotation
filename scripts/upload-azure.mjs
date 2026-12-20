@@ -1,18 +1,31 @@
-import { getCsvImageIds } from '../src/shared/csv.mjs';
-import { loadEnvVar } from './lib/env.mjs';
 import dns from 'node:dns';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { getCsvImageIds } from '../src/shared/csv.mjs';
+import { loadEnvVar } from './lib/env.mjs';
 
 // Prefer IPv4 on Windows/Node to prevent 10s IPv6 connect timeouts to Azure Blob endpoints
 dns.setDefaultResultOrder('ipv4first');
 
 const csvPath = path.join(process.cwd(), 'data', 'ViX-Ray_Cleaned_5400.csv');
-const sourceDir =
-  (await loadEnvVar('LOCAL_IMAGES_DIR')) || path.resolve('..', '..', 'images');
-const uploadAll = process.argv.includes('--all');
-const skipExisting = process.argv.includes('--skip-existing');
 const concurrency = Math.max(1, Number(process.env.UPLOAD_CONCURRENCY || 6));
+
+function parseArgs(argv) {
+  let uploadAll = false;
+  let skipExisting = false;
+  for (const arg of argv) {
+    if (arg === '--all') {
+      uploadAll = true;
+    } else if (arg === '--skip-existing') {
+      skipExisting = true;
+    } else {
+      throw new Error(
+        `Unknown argument: ${arg}. Usage: node scripts/upload-azure.mjs [--all] [--skip-existing]`
+      );
+    }
+  }
+  return { uploadAll, skipExisting };
+}
 
 function parseSasBase(sasUrl) {
   const trimmed = sasUrl.trim();
@@ -26,7 +39,7 @@ function parseSasBase(sasUrl) {
   };
 }
 
-async function getTargetFiles() {
+async function getTargetFiles(sourceDir, uploadAll) {
   if (uploadAll) {
     const entries = await fs.readdir(sourceDir);
     return entries.filter((name) => /\.(jpg|jpeg|png)$/i.test(name)).sort();
@@ -93,7 +106,14 @@ async function blobExists(targetUrl) {
   return res.ok;
 }
 
-async function uploadBlob(base, query, fileName, existingSet) {
+async function uploadBlob(
+  sourceDir,
+  base,
+  query,
+  fileName,
+  skipExisting,
+  existingSet
+) {
   const targetUrl = `${base}/${encodeURIComponent(fileName)}${query}`;
 
   if (skipExisting) {
@@ -128,16 +148,19 @@ async function uploadBlob(base, query, fileName, existingSet) {
 }
 
 async function main() {
+  const { uploadAll, skipExisting } = parseArgs(process.argv.slice(2));
   const sasUrl = await loadEnvVar('AZURE_UPLOAD_SAS_URL');
   if (!sasUrl) {
-    console.error(
+    throw new Error(
       'Missing AZURE_UPLOAD_SAS_URL environment variable (or in .env.local).'
     );
-    process.exit(1);
   }
+  const sourceDir =
+    (await loadEnvVar('LOCAL_IMAGES_DIR')) ||
+    path.resolve('..', '..', 'images');
 
   const { base, query } = parseSasBase(sasUrl);
-  const files = await getTargetFiles();
+  const files = await getTargetFiles(sourceDir, uploadAll);
 
   let existingSet = null;
   if (skipExisting) {
@@ -165,7 +188,14 @@ async function main() {
   async function worker() {
     while (index < files.length) {
       const current = files[index++];
-      const result = await uploadBlob(base, query, current, existingSet);
+      const result = await uploadBlob(
+        sourceDir,
+        base,
+        query,
+        current,
+        skipExisting,
+        existingSet
+      );
       if (result === 'skipped') skipped++;
       else uploaded++;
 
@@ -182,7 +212,7 @@ async function main() {
   console.log(`Sync completed! Uploaded: ${uploaded}, Skipped: ${skipped}.`);
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
 });

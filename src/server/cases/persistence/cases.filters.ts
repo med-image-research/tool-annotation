@@ -14,6 +14,10 @@ import {
 import { cases, modelInferences } from '@/db/schema';
 import type { CaseFilter, SplitFilter } from '@/lib/types/cases';
 
+export function escapeIlikePattern(value: string): string {
+  return `%${value.replace(/[\\%_]/g, '\\$&')}%`;
+}
+
 export function modelInferenceFilterSql(modelFilter: string): SQL | undefined {
   if (modelFilter === 'off') return sql`FALSE`;
   if (modelFilter === 'both') return undefined;
@@ -156,7 +160,7 @@ export function buildCasesWhereClause(
   }
 
   if (q) {
-    const pattern = `%${q}%`;
+    const pattern = escapeIlikePattern(q);
     conditions.push(
       or(
         ilike(cases.imageId, pattern),

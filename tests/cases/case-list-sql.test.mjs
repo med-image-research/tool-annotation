@@ -58,4 +58,15 @@ test('adjudication queue requires a committed reviewer opinion on an unresolved 
     .where(buildCasesWhereClause('adjudicated', 'all', '', 'both'))
     .toSQL();
   assert.deepEqual(finished.params, ['resolved']);
+
+  const searched = db
+    .select()
+    .from(cases)
+    .where(buildCasesWhereClause('all', 'all', '10%_test', 'both'))
+    .toSQL();
+  assert.deepEqual(searched.params, [
+    '%10\\%\\_test%',
+    '%10\\%\\_test%',
+    '%10\\%\\_test%',
+  ]);
 });

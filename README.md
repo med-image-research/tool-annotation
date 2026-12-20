@@ -52,13 +52,13 @@ Quyền ghi được kiểm tra ở service/API: adjudicator dùng endpoint duy�
 
 Đặt `DATABASE_URL` trong `.env.local` hoặc môi trường triển khai để dùng PostgreSQL.
 
-| Lệnh                              | Chức năng                                                                  |
-| --------------------------------- | -------------------------------------------------------------------------- |
-| `pnpm db:sync`                    | Nạp ca/finding còn thiếu từ CSV; giữ nguyên đánh giá đã có                 |
-| `pnpm db:migrate-review-workflow` | Bỏ log inference, xóa tài khoản mẫu và review của chúng; giữ review thật   |
-| `pnpm db:sync-inferences`         | Nạp bbox và confidence của ba model từ dữ liệu staging; không lưu log chạy |
+| Lệnh                       | Chức năng                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------------ |
+| `pnpm db:sync`             | Nạp ca/finding còn thiếu từ CSV; giữ nguyên đánh giá đã có                                 |
+| `pnpm db:setup-adjudicator`| Đảm bảo cột duyệt đánh giá tồn tại và tạo/cập nhật tài khoản **admin** (`adjudicator`)     |
+| `pnpm db:sync-inferences`  | Đồng bộ dự đoán của CURE, MedGrounder, RadVLM từ `data/` (hỗ trợ `-- --model <ModelName>`) |
 
-`pnpm db:reset-reviews` chỉ xem trước phạm vi xóa. Thêm `--apply` để sao lưu review/finding/ca bị ảnh hưởng vào `.artifacts/db-backups/`, xóa review và khôi phục annotation gốc trong một transaction; giữ nguyên tên bác sĩ, ảnh và dự đoán AI. Không dùng lệnh migration để làm sạch annotation.
+`pnpm db:reset-reviews` chỉ xem trước phạm vi xóa. Thêm `-- --apply` để sao lưu review/finding/ca bị ảnh hưởng vào `.artifacts/db-backups/`, xóa review và khôi phục annotation gốc trong một transaction; giữ nguyên tên bác sĩ, ảnh và dự đoán AI.
 
 ```bash
 pnpm lint
