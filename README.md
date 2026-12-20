@@ -20,7 +20,7 @@ LOCAL_IMAGES_DIR=D:/duong-dan/toi/images
 pnpm dev
 ```
 
-Mở **[localhost:3000](http://localhost:3000)**. Dữ liệu gốc nằm trong `data/ViX-Ray_Cleaned_5400.csv`; khi chưa có `DATABASE_URL`, thay đổi được lưu vào các file `data/*-store.json`.
+Mở **[localhost:3000](http://localhost:3000)**. Dữ liệu gốc nằm trong `data/vix-ray_cleaned_5400.csv`; khi chưa có `DATABASE_URL`, thay đổi được lưu vào các file `data/*-store.json`.
 
 ## Sử dụng
 

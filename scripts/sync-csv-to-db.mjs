@@ -1,7 +1,10 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { neon } from '@neondatabase/serverless';
-import { parseCleaned5400Csv } from '../src/shared/cleaned-dataset.mjs';
+import {
+  CLEANED_DATASET_FILENAME,
+  parseCleaned5400Csv,
+} from '../src/shared/cleaned-dataset.mjs';
 import { loadEnvVar } from './lib/env.mjs';
 import {
   ensureDatasetSchema,
@@ -14,7 +17,7 @@ async function main() {
     throw new Error('DATABASE_URL not found in environment or .env.local');
   const [csv, schemaSql] = await Promise.all([
     fs.readFile(
-      path.join(process.cwd(), 'data', 'ViX-Ray_Cleaned_5400.csv'),
+      path.join(process.cwd(), 'data', CLEANED_DATASET_FILENAME),
       'utf8'
     ),
     fs.readFile(path.join(process.cwd(), 'sql', 'schema.sql'), 'utf8'),

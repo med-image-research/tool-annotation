@@ -6,6 +6,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { CLEANED_DATASET_FILENAME } from '../../src/shared/cleaned-dataset.mjs';
 
 const execute = promisify(execFile);
 const script = fileURLToPath(
@@ -23,7 +24,7 @@ test('image sync CLI copies image_id files from multiline CSV and skips existing
     await fs.writeFile(path.join(sourceDirectory, 'VX-1.jpg'), 'first-image');
     await fs.writeFile(path.join(sourceDirectory, 'VX-2.jpg'), 'second-image');
     await fs.writeFile(
-      path.join(directory, 'data', 'ViX-Ray_Cleaned_5400.csv'),
+      path.join(directory, 'data', CLEANED_DATASET_FILENAME),
       'image_id,split,report\nVX-1,train,"first\nsecond"\nVX-2,test,plain\nVX-1,train,duplicate'
     );
     const options = {

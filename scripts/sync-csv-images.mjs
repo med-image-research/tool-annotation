@@ -1,9 +1,10 @@
+import { CLEANED_DATASET_FILENAME } from '../src/shared/cleaned-dataset.mjs';
 import { getCsvImageIds } from '../src/shared/csv.mjs';
 import { loadEnvVar } from './lib/env.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-const csvPath = path.join(process.cwd(), 'data', 'ViX-Ray_Cleaned_5400.csv');
+const csvPath = path.join(process.cwd(), 'data', CLEANED_DATASET_FILENAME);
 const targetDir = path.join(process.cwd(), 'public', 'xrays');
 
 async function main() {

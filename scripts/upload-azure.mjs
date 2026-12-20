@@ -1,13 +1,14 @@
 import dns from 'node:dns';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { CLEANED_DATASET_FILENAME } from '../src/shared/cleaned-dataset.mjs';
 import { getCsvImageIds } from '../src/shared/csv.mjs';
 import { loadEnvVar } from './lib/env.mjs';
 
 // Prefer IPv4 on Windows/Node to prevent 10s IPv6 connect timeouts to Azure Blob endpoints
 dns.setDefaultResultOrder('ipv4first');
 
-const csvPath = path.join(process.cwd(), 'data', 'ViX-Ray_Cleaned_5400.csv');
+const csvPath = path.join(process.cwd(), 'data', CLEANED_DATASET_FILENAME);
 const concurrency = Math.max(1, Number(process.env.UPLOAD_CONCURRENCY || 6));
 
 function parseArgs(argv) {

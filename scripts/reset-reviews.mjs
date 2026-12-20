@@ -2,7 +2,10 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { neon } from '@neondatabase/serverless';
 import { loadEnvVar } from './lib/env.mjs';
-import { parseCleaned5400Csv } from '../src/shared/cleaned-dataset.mjs';
+import {
+  CLEANED_DATASET_FILENAME,
+  parseCleaned5400Csv,
+} from '../src/shared/cleaned-dataset.mjs';
 
 function parseArgs(argv) {
   let apply = false;
@@ -83,7 +86,7 @@ async function main() {
 
   const dataset = parseCleaned5400Csv(
     await fs.readFile(
-      new URL('../data/ViX-Ray_Cleaned_5400.csv', import.meta.url),
+      new URL(`../data/${CLEANED_DATASET_FILENAME}`, import.meta.url),
       'utf8'
     )
   );

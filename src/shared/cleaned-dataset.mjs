@@ -6,6 +6,8 @@
 
 import { parseCsvRows } from './csv.mjs';
 import { mapAbnormalityTag } from './abnormality.mjs';
+
+export const CLEANED_DATASET_FILENAME = 'vix-ray_cleaned_5400.csv';
 /** @param {string} rawBlock
  * @returns {AtomicImpressionItem[]}
  */

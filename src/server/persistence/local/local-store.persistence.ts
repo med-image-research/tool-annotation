@@ -1,14 +1,17 @@
 import 'server-only';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { parseCleaned5400Csv } from '@/shared/cleaned-dataset.mjs';
+import {
+  CLEANED_DATASET_FILENAME,
+  parseCleaned5400Csv,
+} from '@/shared/cleaned-dataset.mjs';
 import type { ReferenceFinding } from '@/lib/types/findings';
 import type { XrayCase } from '@/lib/types/cases';
 
 const CLEANED_CSV_PATH = path.join(
   process.cwd(),
   'data',
-  'ViX-Ray_Cleaned_5400.csv'
+  CLEANED_DATASET_FILENAME
 );
 const LOCAL_CASES_PATH = path.join(process.cwd(), 'data', 'cases-store.json');
 const LOCAL_FINDINGS_PATH = path.join(

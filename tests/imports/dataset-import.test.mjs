@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import test from 'node:test';
-import { parseCleaned5400Csv } from '../../src/shared/cleaned-dataset.mjs';
+import {
+  CLEANED_DATASET_FILENAME,
+  parseCleaned5400Csv,
+} from '../../src/shared/cleaned-dataset.mjs';
 import {
   ensureDatasetSchema,
   seedDataset,
@@ -45,7 +48,7 @@ test('shared dataset parser retains Vietnamese labels, multiline findings and co
 
 test('the shared parser accepts every case and finding in the actual seed dataset', async () => {
   const text = await fs.readFile(
-    new URL('../../data/ViX-Ray_Cleaned_5400.csv', import.meta.url),
+    new URL(`../../data/${CLEANED_DATASET_FILENAME}`, import.meta.url),
     'utf8'
   );
   const parsed = parseCleaned5400Csv(text);
