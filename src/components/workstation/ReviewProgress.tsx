@@ -9,7 +9,11 @@ interface ReviewProgressProps {
   className?: string;
   stats?: Pick<
     DatasetStats,
-    'abnormalFindings' | 'suspiciousFindings' | 'totalBboxes' | 'aiBboxes'
+    | 'totalCases'
+    | 'abnormalFindings'
+    | 'suspiciousFindings'
+    | 'totalBboxes'
+    | 'aiBboxes'
   >;
 }
 
@@ -35,6 +39,11 @@ export function ReviewProgress({
   const metrics = stats
     ? [
         {
+          label: 'Tổng ảnh',
+          value: stats.totalCases,
+          title: 'Tổng số ảnh (ca chụp) trong dữ liệu',
+        },
+        {
           label: 'Bất thường',
           value: stats.abnormalFindings + stats.suspiciousFindings,
           title: 'Tổng finding bất thường và nghi ngờ bất thường',
@@ -54,7 +63,7 @@ export function ReviewProgress({
 
   return (
     <div
-      className={`w-full min-w-0 max-w-md space-y-1 tabular-nums text-[var(--text-secondary)] ${className}`}
+      className={`w-full min-w-0 max-w-lg space-y-1 tabular-nums text-[var(--text-secondary)] ${className}`}
     >
       <div
         className="flex items-center gap-2.5 text-xs"

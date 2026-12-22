@@ -2506,8 +2506,8 @@
     "modelVersion": "86f119aa4be34d16",
     "predictedBoxes": [
       {
-        "x": 0.0,
-        "y": 0.0,
+        "x": 0,
+        "y": 0,
         "width": 0.44,
         "height": 0.99,
         "confidence": 0.6409106478256678,
@@ -2516,7 +2516,7 @@
       },
       {
         "x": 0.5,
-        "y": 0.0,
+        "y": 0,
         "width": 0.49,
         "height": 0.99,
         "confidence": 0.868944322268622,
@@ -6675,7 +6675,7 @@
     "predictedBoxes": [
       {
         "x": 0.54,
-        "y": 0.0,
+        "y": 0,
         "width": 0.33999999999999997,
         "height": 0.34,
         "confidence": 0.5685350543773984,
@@ -51126,7 +51126,7 @@
     "predictedBoxes": [
       {
         "x": 0.25,
-        "y": 0.0,
+        "y": 0,
         "width": 0.25,
         "height": 0.3,
         "confidence": 0.6395820590391287,
@@ -51135,7 +51135,7 @@
       },
       {
         "x": 0.55,
-        "y": 0.0,
+        "y": 0,
         "width": 0.25,
         "height": 0.3,
         "confidence": 0.7949974803435068,
@@ -61773,7 +61773,7 @@
     "predictedBoxes": [
       {
         "x": 0.28,
-        "y": 0.0,
+        "y": 0,
         "width": 0.28,
         "height": 0.25,
         "confidence": 0.5311544772683966,
@@ -61812,7 +61812,7 @@
     "predictedBoxes": [
       {
         "x": 0.24,
-        "y": 0.0,
+        "y": 0,
         "width": 0.25,
         "height": 0.25,
         "confidence": 0.548428231675855,
@@ -61821,7 +61821,7 @@
       },
       {
         "x": 0.64,
-        "y": 0.0,
+        "y": 0,
         "width": 0.24,
         "height": 0.25,
         "confidence": 0.6807090625557279,
@@ -61959,7 +61959,7 @@
     "predictedBoxes": [
       {
         "x": 0.41,
-        "y": 0.0,
+        "y": 0,
         "width": 0.21000000000000002,
         "height": 0.36,
         "confidence": 0.5553280218819009,
@@ -218371,19 +218371,19 @@
     "modelVersion": "86f119aa4be34d16",
     "predictedBoxes": [
       {
-        "x": 0.1,
-        "y": 0.19,
-        "width": 0.4,
-        "height": 0.6399999999999999,
+        "x": 0.19,
+        "y": 0.5,
+        "width": 0.64,
+        "height": 0.4,
         "confidence": 0.5722489141056682,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
         "label": "BẤT THƯỜNG"
       },
       {
-        "x": 0.54,
-        "y": 0.19,
-        "width": 0.44999999999999996,
-        "height": 0.6799999999999999,
+        "x": 0.19,
+        "y": 0.01,
+        "width": 0.68,
+        "height": 0.45,
         "confidence": 0.6125624167394992,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
         "label": "BẤT THƯỜNG"
@@ -218420,19 +218420,19 @@
     "modelVersion": "86f119aa4be34d16",
     "predictedBoxes": [
       {
-        "x": 0.24,
-        "y": 0.3,
-        "width": 0.22000000000000003,
-        "height": 0.16000000000000003,
+        "x": 0.3,
+        "y": 0.54,
+        "width": 0.16,
+        "height": 0.22,
         "confidence": 0.5137316901372191,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
         "label": "BẤT THƯỜNG"
       },
       {
-        "x": 0.64,
-        "y": 0.34,
+        "x": 0.34,
+        "y": 0.12,
         "width": 0.24,
-        "height": 0.23999999999999994,
+        "height": 0.24,
         "confidence": 0.5187038073764301,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
         "label": "BẤT THƯỜNG"
@@ -218469,19 +218469,19 @@
     "modelVersion": "86f119aa4be34d16",
     "predictedBoxes": [
       {
-        "x": 0.34,
-        "y": 0.4,
-        "width": 0.13999999999999996,
-        "height": 0.17999999999999994,
+        "x": 0.4,
+        "y": 0.52,
+        "width": 0.18,
+        "height": 0.14,
         "confidence": 0.5657718138182702,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
         "label": "BẤT THƯỜNG"
       },
       {
-        "x": 0.6,
-        "y": 0.4,
-        "width": 0.14,
-        "height": 0.17999999999999994,
+        "x": 0.4,
+        "y": 0.26,
+        "width": 0.18,
+        "height": 0.14,
         "confidence": 0.7030806901542469,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
         "label": "BẤT THƯỜNG"
@@ -246049,7 +246049,7 @@
     "predictedBoxes": [
       {
         "x": 0.24,
-        "y": 0.0,
+        "y": 0,
         "width": 0.29000000000000004,
         "height": 0.38,
         "confidence": 0.6093546436138372,
@@ -246058,7 +246058,7 @@
       },
       {
         "x": 0.61,
-        "y": 0.0,
+        "y": 0,
         "width": 0.28,
         "height": 0.38,
         "confidence": 0.6965909730774394,
@@ -249132,7 +249132,7 @@
     "predictedBoxes": [
       {
         "x": 0.12,
-        "y": 0.46,
+        "y": 0.09,
         "width": 0.32,
         "height": 0.45,
         "confidence": 0.5499899848394342,
@@ -249141,8 +249141,8 @@
       },
       {
         "x": 0.54,
-        "y": 0.46,
-        "width": 0.32999999999999996,
+        "y": 0.08,
+        "width": 0.33,
         "height": 0.46,
         "confidence": 0.7145555780991798,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
@@ -249181,8 +249181,8 @@
     "predictedBoxes": [
       {
         "x": 0.16,
-        "y": 0.49,
-        "width": 0.19999999999999998,
+        "y": 0.38,
+        "width": 0.2,
         "height": 0.13,
         "confidence": 0.48501285483792356,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
@@ -249190,8 +249190,8 @@
       },
       {
         "x": 0.6,
-        "y": 0.5,
-        "width": 0.18000000000000005,
+        "y": 0.38,
+        "width": 0.18,
         "height": 0.12,
         "confidence": 0.6961486821443028,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
@@ -249230,17 +249230,17 @@
     "predictedBoxes": [
       {
         "x": 0.33,
-        "y": 0.49,
-        "width": 0.08999999999999997,
-        "height": 0.19000000000000006,
+        "y": 0.32,
+        "width": 0.09,
+        "height": 0.19,
         "confidence": 0.6036053001939052,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
         "label": "BẤT THƯỜNG"
       },
       {
         "x": 0.57,
-        "y": 0.46,
-        "width": 0.1100000000000001,
+        "y": 0.34,
+        "width": 0.11,
         "height": 0.2,
         "confidence": 0.6478520806461546,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
@@ -289318,8 +289318,8 @@
     "modelVersion": "86f119aa4be34d16",
     "predictedBoxes": [
       {
-        "x": 0.0,
-        "y": 0.0,
+        "x": 0,
+        "y": 0,
         "width": 0.99,
         "height": 0.99,
         "confidence": 0.7622443895982011,
@@ -489456,7 +489456,7 @@
     "predictedBoxes": [
       {
         "x": 0.12,
-        "y": 0.0,
+        "y": 0,
         "width": 0.37,
         "height": 0.99,
         "confidence": 0.5691441595349304,
@@ -489465,7 +489465,7 @@
       },
       {
         "x": 0.54,
-        "y": 0.0,
+        "y": 0,
         "width": 0.37,
         "height": 0.99,
         "confidence": 0.7544530821882514,
@@ -489505,7 +489505,7 @@
     "predictedBoxes": [
       {
         "x": 0.61,
-        "y": 0.0,
+        "y": 0,
         "width": 0.28,
         "height": 0.25,
         "confidence": 0.579069040664283,
@@ -489514,7 +489514,7 @@
       },
       {
         "x": 0.17,
-        "y": 0.0,
+        "y": 0,
         "width": 0.29000000000000004,
         "height": 0.25,
         "confidence": 0.6828927461416511,
@@ -551573,7 +551573,7 @@
     "predictedBoxes": [
       {
         "x": 0.25,
-        "y": 0.0,
+        "y": 0,
         "width": 0.25,
         "height": 0.35,
         "confidence": 0.6963241633104922,
@@ -551582,7 +551582,7 @@
       },
       {
         "x": 0.6,
-        "y": 0.0,
+        "y": 0,
         "width": 0.25,
         "height": 0.35,
         "confidence": 0.8156762102995723,
@@ -551622,7 +551622,7 @@
     "predictedBoxes": [
       {
         "x": 0.26,
-        "y": 0.0,
+        "y": 0,
         "width": 0.2,
         "height": 0.26,
         "confidence": 0.6117402125507577,
@@ -551631,7 +551631,7 @@
       },
       {
         "x": 0.66,
-        "y": 0.0,
+        "y": 0,
         "width": 0.18999999999999995,
         "height": 0.25,
         "confidence": 0.6802823855759718,
@@ -636796,7 +636796,7 @@
     "predictedBoxes": [
       {
         "x": 0.1,
-        "y": 0.0,
+        "y": 0,
         "width": 0.4,
         "height": 0.99,
         "confidence": 0.6762110662613023,
@@ -636805,7 +636805,7 @@
       },
       {
         "x": 0.56,
-        "y": 0.0,
+        "y": 0,
         "width": 0.37,
         "height": 0.99,
         "confidence": 0.7413310339905652,
@@ -668792,7 +668792,7 @@
     "predictedBoxes": [
       {
         "x": 0.1,
-        "y": 0.3,
+        "y": 0.25,
         "width": 0.26,
         "height": 0.45,
         "confidence": 0.6350245515114754,
@@ -668801,8 +668801,8 @@
       },
       {
         "x": 0.5,
-        "y": 0.3,
-        "width": 0.29000000000000004,
+        "y": 0.25,
+        "width": 0.29,
         "height": 0.45,
         "confidence": 0.7548019639505751,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
@@ -668841,18 +668841,18 @@
     "predictedBoxes": [
       {
         "x": 0.14,
-        "y": 0.38,
+        "y": 0.46,
         "width": 0.18,
-        "height": 0.16000000000000003,
+        "height": 0.16,
         "confidence": 0.5258363251496188,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
         "label": "BẤT THƯỜNG"
       },
       {
         "x": 0.58,
-        "y": 0.38,
-        "width": 0.17000000000000004,
-        "height": 0.16000000000000003,
+        "y": 0.46,
+        "width": 0.17,
+        "height": 0.16,
         "confidence": 0.6003059151715,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
         "label": "BẤT THƯỜNG"
@@ -668890,18 +668890,18 @@
     "predictedBoxes": [
       {
         "x": 0.29,
-        "y": 0.41,
-        "width": 0.11000000000000004,
-        "height": 0.21000000000000002,
+        "y": 0.38,
+        "width": 0.11,
+        "height": 0.21,
         "confidence": 0.6246107790598163,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
         "label": "BẤT THƯỜNG"
       },
       {
         "x": 0.53,
-        "y": 0.39,
-        "width": 0.10999999999999999,
-        "height": 0.18999999999999995,
+        "y": 0.42,
+        "width": 0.11,
+        "height": 0.19,
         "confidence": 0.6373008250287698,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
         "label": "BẤT THƯỜNG"
@@ -668939,9 +668939,9 @@
     "predictedBoxes": [
       {
         "x": 0.46,
-        "y": 0.31,
-        "width": 0.11999999999999994,
-        "height": 0.10999999999999999,
+        "y": 0.58,
+        "width": 0.12,
+        "height": 0.11,
         "confidence": 0.6145600014854371,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
         "label": "BẤT THƯỜNG"
@@ -668978,9 +668978,9 @@
     "predictedBoxes": [
       {
         "x": 0.48,
-        "y": 0.39,
-        "width": 0.09999999999999998,
-        "height": 0.08999999999999997,
+        "y": 0.52,
+        "width": 0.1,
+        "height": 0.09,
         "confidence": 0.6573984695475401,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
         "label": "BẤT THƯỜNG"
@@ -699398,19 +699398,19 @@
     "modelVersion": "86f119aa4be34d16",
     "predictedBoxes": [
       {
-        "x": 0.1,
-        "y": 0.25,
-        "width": 0.36,
-        "height": 0.58,
+        "x": 0.25,
+        "y": 0.54,
+        "width": 0.58,
+        "height": 0.36,
         "confidence": 0.535746930703425,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
         "label": "BẤT THƯỜNG"
       },
       {
-        "x": 0.5,
-        "y": 0.25,
-        "width": 0.38,
-        "height": 0.58,
+        "x": 0.25,
+        "y": 0.12,
+        "width": 0.58,
+        "height": 0.38,
         "confidence": 0.680740743020711,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
         "label": "BẤT THƯỜNG"
@@ -699447,19 +699447,19 @@
     "modelVersion": "86f119aa4be34d16",
     "predictedBoxes": [
       {
-        "x": 0.14,
-        "y": 0.3,
-        "width": 0.26,
-        "height": 0.45,
+        "x": 0.3,
+        "y": 0.6,
+        "width": 0.45,
+        "height": 0.26,
         "confidence": 0.5598173294022162,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
         "label": "BẤT THƯỜNG"
       },
       {
-        "x": 0.64,
-        "y": 0.3,
-        "width": 0.24,
-        "height": 0.45,
+        "x": 0.3,
+        "y": 0.12,
+        "width": 0.45,
+        "height": 0.24,
         "confidence": 0.6325060998288956,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
         "label": "BẤT THƯỜNG"
@@ -699496,19 +699496,19 @@
     "modelVersion": "86f119aa4be34d16",
     "predictedBoxes": [
       {
-        "x": 0.34,
-        "y": 0.41,
-        "width": 0.12,
-        "height": 0.16999999999999998,
+        "x": 0.41,
+        "y": 0.54,
+        "width": 0.17,
+        "height": 0.12,
         "confidence": 0.5152908247466674,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
         "label": "BẤT THƯỜNG"
       },
       {
-        "x": 0.55,
-        "y": 0.41,
-        "width": 0.1399999999999999,
-        "height": 0.16999999999999998,
+        "x": 0.41,
+        "y": 0.31,
+        "width": 0.17,
+        "height": 0.14,
         "confidence": 0.6056178574055952,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
         "label": "BẤT THƯỜNG"
@@ -749234,8 +749234,8 @@
     "modelVersion": "86f119aa4be34d16",
     "predictedBoxes": [
       {
-        "x": 0.0,
-        "y": 0.0,
+        "x": 0,
+        "y": 0,
         "width": 0.44,
         "height": 0.99,
         "confidence": 0.6521490125823501,
@@ -749244,7 +749244,7 @@
       },
       {
         "x": 0.49,
-        "y": 0.0,
+        "y": 0,
         "width": 0.5,
         "height": 0.99,
         "confidence": 0.8054008695139311,
@@ -752866,7 +752866,7 @@
     "predictedBoxes": [
       {
         "x": 0.14,
-        "y": 0.46,
+        "y": 0.1,
         "width": 0.29,
         "height": 0.44,
         "confidence": 0.5750915177889431,
@@ -752875,8 +752875,8 @@
       },
       {
         "x": 0.56,
-        "y": 0.46,
-        "width": 0.30999999999999994,
+        "y": 0.1,
+        "width": 0.31,
         "height": 0.44,
         "confidence": 0.6939821662096006,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
@@ -752915,18 +752915,18 @@
     "predictedBoxes": [
       {
         "x": 0.16,
-        "y": 0.49,
+        "y": 0.34,
         "width": 0.22,
-        "height": 0.17000000000000004,
+        "height": 0.17,
         "confidence": 0.48240863544720525,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
         "label": "BẤT THƯỜNG"
       },
       {
         "x": 0.64,
-        "y": 0.5,
-        "width": 0.18999999999999995,
-        "height": 0.16000000000000003,
+        "y": 0.34,
+        "width": 0.19,
+        "height": 0.16,
         "confidence": 0.604279499999995,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
         "label": "BẤT THƯỜNG"
@@ -752964,18 +752964,18 @@
     "predictedBoxes": [
       {
         "x": 0.34,
-        "y": 0.49,
-        "width": 0.07999999999999996,
-        "height": 0.19000000000000006,
+        "y": 0.32,
+        "width": 0.08,
+        "height": 0.19,
         "confidence": 0.5842623700564537,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
         "label": "BẤT THƯỜNG"
       },
       {
         "x": 0.58,
-        "y": 0.49,
-        "width": 0.10000000000000009,
-        "height": 0.19000000000000006,
+        "y": 0.32,
+        "width": 0.1,
+        "height": 0.19,
         "confidence": 0.6363763070759312,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
         "label": "BẤT THƯỜNG"
@@ -753013,7 +753013,7 @@
     "predictedBoxes": [
       {
         "x": 0.39,
-        "y": 0.49,
+        "y": 0.15,
         "width": 0.36,
         "height": 0.36,
         "confidence": 0.5643609215777591,
@@ -753022,8 +753022,8 @@
       },
       {
         "x": 0.55,
-        "y": 0.16,
-        "width": 0.06999999999999995,
+        "y": 0.75,
+        "width": 0.07,
         "height": 0.09,
         "confidence": 0.5544234884593385,
         "confidence_type": "coordinate_token_geomean_uncalibrated",
