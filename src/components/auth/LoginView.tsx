@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import {
   DOCTOR_NAME_MAX_LENGTH,
   normalizeDoctorName,
@@ -134,11 +134,7 @@ export function LoginView() {
             disabled={loading}
             className="h-12 w-full rounded-lg bg-sky-700 text-white font-semibold flex items-center justify-center gap-2 hover:bg-sky-800 disabled:opacity-50"
           >
-            {loading ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <ArrowRight className="h-4 w-4" />
-            )}
+            {loading && <Loader2 className="h-4 w-4 animate-spin" />}
             {loading
               ? 'Đang mở phiên…'
               : returningName

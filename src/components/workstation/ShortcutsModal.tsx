@@ -11,24 +11,24 @@ interface ShortcutsModalProps {
 }
 
 const SHORTCUTS = [
-  { keys: 'Cuộn chuột', desc: 'Phóng to / Thu nhỏ tại đúng vị trí con trỏ' },
-  { keys: 'Giữ Space + Kéo', desc: 'Kéo di chuyển ảnh khi đang zoom lớn' },
+  { keys: 'Cuộn chuột', desc: 'Phóng to / Thu nhỏ tại vị trí con trỏ' },
+  { keys: 'Giữ Space + Kéo', desc: 'Kéo di chuyển ảnh khi đang zoom' },
   { keys: 'Esc', desc: 'Dừng vẽ hoặc bỏ chọn khung' },
-  { keys: 'V', desc: 'Chế độ Chọn / Di chuyển / Kéo giãn BBox' },
-  { keys: 'B', desc: 'Vẽ BBox mới cho Reference Finding đang chọn' },
-  { keys: 'H', desc: 'Chuyển sang công cụ Kéo ảnh (Pan)' },
-  { keys: '0 hoặc R', desc: 'Đưa ảnh vừa khít khung nhìn (Fit)' },
+  { keys: 'V', desc: 'Chế độ Chọn / Di chuyển / Kéo giãn bbox' },
+  { keys: 'B', desc: 'Vẽ bbox mới cho Reference Finding đang chọn' },
+  { keys: 'H', desc: 'Chuyển sang công cụ kéo ảnh' },
+  { keys: '0 hoặc R', desc: 'Đưa ảnh vừa khung nhìn' },
   { keys: 'I', desc: 'Đảo ngược âm bản / dương bản phim X-quang' },
-  { keys: 'L', desc: 'Hiện/Ẩn nhãn RF trên ảnh' },
+  { keys: 'L', desc: 'Hiện / Ẩn nhãn RF trên ảnh' },
   { keys: '1', desc: 'Xác nhận cho Finding đang chọn' },
   { keys: '↑ / ↓', desc: 'Chuyển nhanh giữa các Finding trên cùng ảnh' },
   { keys: '[ / ]', desc: 'Chuyển sang ca trước / ca tiếp theo' },
   {
     keys: 'Ctrl + Enter',
-    desc: 'Xác nhận toàn bộ Finding của ca & qua ca tiếp',
+    desc: 'Xác nhận toàn bộ Finding của ca và qua ca tiếp',
   },
-  { keys: 'Ctrl + Z / Ctrl + Y', desc: 'Hoàn tác / Làm lại chỉnh sửa BBox' },
-  { keys: 'Delete / Backspace', desc: 'Xóa BBox đang được chọn' },
+  { keys: 'Ctrl + Z / Ctrl + Y', desc: 'Hoàn tác / Làm lại chỉnh sửa bbox' },
+  { keys: 'Delete / Backspace', desc: 'Xóa bbox đang được chọn' },
 ];
 
 export function ShortcutsModal({
