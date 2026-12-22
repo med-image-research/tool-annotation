@@ -31,7 +31,7 @@
 ## Reuse component
 
 - `Workstation` ghép màn hình. Hai tab adjudicator dùng chung `XrayCanvas`; tab xem dùng `FindingsPanel`/`FindingCard` với `readOnly`.
-- Control chung nằm ở `src/components/ui`: `TextField`, `SelectField`, `IconButton`, `FilterBadge`. Tiến độ dùng `src/components/workstation/ReviewProgress.tsx`.
+- Control chung nằm ở `src/components/ui`: `TextField`, `SelectField`, `IconButton`, `FilterBadge`, `Kbd`. Tiến độ dùng `src/components/workstation/ReviewProgress.tsx`. Phím tắt dùng chung `src/lib/canvas/shortcuts.ts` cho `ShortcutHintBar` và `ShortcutsModal`.
 - Kiểu dữ liệu dùng `src/lib/types`; không khai báo lại role, bbox hoặc payload trong từng component.
 - Không tách thêm interface, wrapper hoặc module nếu nó chỉ chuyển tiếp một lời gọi mà không có trách nhiệm riêng.
 

@@ -564,6 +564,7 @@ export function Workstation({
                   setContrast(100);
                   setInvertImage(false);
                 }}
+                onOpenShortcuts={() => setShortcutsOpen(true)}
               />
               {caseDetailQuery.isFetching &&
                 currentCase.imageId !== selectedImageId && (

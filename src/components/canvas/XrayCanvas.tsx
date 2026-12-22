@@ -21,6 +21,7 @@ import type {
 } from '@/lib/canvas/types';
 import type { OverlayControls } from './ModelVisibilityControls';
 import { CanvasToolbar } from '@/components/canvas/CanvasToolbar';
+import { ShortcutHintBar } from '@/components/workstation/ShortcutHintBar';
 import { CanvasBoxesOverlay } from './CanvasBoxesOverlay';
 
 interface XrayCanvasProps {
@@ -59,6 +60,7 @@ interface XrayCanvasProps {
   onBrightnessChange: (val: number) => void;
   onContrastChange: (val: number) => void;
   onResetEnhancements: () => void;
+  onOpenShortcuts?: () => void;
 }
 
 export function XrayCanvas({
@@ -89,6 +91,7 @@ export function XrayCanvas({
   onBrightnessChange,
   onContrastChange,
   onResetEnhancements,
+  onOpenShortcuts,
 }: XrayCanvasProps) {
   const { selectedModels, showDoctorBoxes } = overlays;
   const containerRef = useRef<HTMLDivElement>(null);
@@ -404,20 +407,21 @@ export function XrayCanvas({
         )}
       </div>
 
-      <div
-        className="min-h-8 px-3 py-1.5 border-t border-[var(--border-main)] bg-[var(--bg-subpanel)] text-xs text-[var(--text-secondary)] shrink-0"
-        aria-live="polite"
-      >
-        {readOnly
-          ? 'Cuộn để phóng to. Giữ Space và kéo để di chuyển ảnh. ↑ ↓ để chuyển finding.'
-          : effectiveTool === 'draw'
-            ? 'Kéo chuột từ góc này đến góc đối diện để vẽ. Esc để dừng.'
-            : selectedAiModelName
-              ? `Gợi ý ${selectedAiModelName}. Bấm Dùng khung để chọn và chỉnh sửa.`
-              : selectedBox
-                ? 'Kéo khung để di chuyển, kéo điểm viền để đổi kích thước. Delete để xóa.'
-                : 'Cuộn để phóng to. Giữ Space và kéo để di chuyển ảnh. ↑ ↓ để chuyển finding.'}
-      </div>
+      <ShortcutHintBar
+        readOnly={readOnly}
+        onOpenShortcuts={onOpenShortcuts}
+        statusText={
+          readOnly
+            ? 'Cuộn để phóng to. Giữ Space và kéo để di chuyển ảnh.'
+            : effectiveTool === 'draw'
+              ? 'Kéo chuột từ góc này đến góc đối diện để vẽ. Esc để dừng.'
+              : selectedAiModelName
+                ? `Gợi ý ${selectedAiModelName}. Bấm Dùng khung để chọn và chỉnh sửa.`
+                : selectedBox
+                  ? 'Kéo khung để di chuyển, kéo điểm viền để đổi kích thước. Delete để xóa.'
+                  : 'Cuộn để phóng to. Giữ Space và kéo để di chuyển ảnh.'
+        }
+      />
     </section>
   );
 }
