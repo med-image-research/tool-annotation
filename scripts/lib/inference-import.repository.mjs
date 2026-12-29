@@ -1,3 +1,18 @@
+export async function loadInferenceReferences(sql) {
+  const [referenceFindings, cases] = await sql.transaction(
+    [
+      sql`SELECT id, image_id, finding_text, original_finding_text, abnormality_status
+          FROM reference_findings`,
+      sql`SELECT image_id FROM cases`,
+    ],
+    { readOnly: true, isolationLevel: 'RepeatableRead' }
+  );
+  return {
+    referenceFindings,
+    caseImageIds: new Set(cases.map((item) => item.image_id)),
+  };
+}
+
 export async function replaceModelInferences(sql, modelName, rows) {
   const normalizedModel = String(modelName ?? '').trim();
   if (!normalizedModel) {

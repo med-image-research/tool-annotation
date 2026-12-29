@@ -37,16 +37,13 @@ yarn-error.log*
 # vercel
 .vercel
 
-# local annotation store generated from CSV
-/data/annotations-store.json
-/data/annotations-store.json.tmp
+# local datasets and generated stores
+/data/
 
 # typescript
 *.tsbuildinfo
 next-env.d.ts
 
-/data/*-store.json
-/data/*-store.json.tmp
 /.artifacts/
 
 # Downloaded guidance corpus; keep the skill entry and lockfile.

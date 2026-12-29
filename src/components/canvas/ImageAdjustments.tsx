@@ -4,12 +4,14 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Contrast, SlidersHorizontal, Tag } from 'lucide-react';
 import { EnhancePopover } from './EnhancePopover';
 import { IconButton } from '@/components/ui/IconButton';
+import type { ImageLevelsControls } from '@/lib/types/images';
 
 interface ImageAdjustmentsProps {
   showLabels: boolean;
   invertImage: boolean;
   brightness: number;
   contrast: number;
+  levels: ImageLevelsControls;
   onToggleLabels: () => void;
   onToggleInvert: () => void;
   onBrightnessChange: (value: number) => void;
@@ -22,6 +24,7 @@ export function ImageAdjustments({
   invertImage,
   brightness,
   contrast,
+  levels,
   onToggleLabels,
   onToggleInvert,
   onBrightnessChange,
@@ -32,7 +35,8 @@ export function ImageAdjustments({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
-  const modified = brightness !== 100 || contrast !== 100 || invertImage;
+  const modified =
+    brightness !== 100 || contrast !== 100 || invertImage || levels.modified;
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -95,7 +99,10 @@ export function ImageAdjustments({
           <button
             type="button"
             aria-pressed={invertImage}
-            onClick={onToggleInvert}
+            onClick={() => {
+              levels.onCancelAuto();
+              onToggleInvert();
+            }}
             className="flex-1 min-h-9 flex items-center justify-center gap-1 rounded-md border border-[var(--border-main)] text-xs"
           >
             <Contrast aria-hidden="true" className="h-3.5 w-3.5" />
@@ -106,6 +113,7 @@ export function ImageAdjustments({
           inline
           brightness={brightness}
           contrast={contrast}
+          levels={levels}
           onBrightnessChange={onBrightnessChange}
           onContrastChange={onContrastChange}
           onReset={onReset}

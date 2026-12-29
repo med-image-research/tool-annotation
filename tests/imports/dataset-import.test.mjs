@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import test from 'node:test';
+import { requireLocalData } from '../helpers/local-data.mjs';
 import {
   CLEANED_DATASET_FILENAME,
   parseCleaned5400Csv,
@@ -46,11 +47,10 @@ test('shared dataset parser retains Vietnamese labels, multiline findings and co
   );
 });
 
-test('the shared parser accepts every case and finding in the actual seed dataset', async () => {
-  const text = await fs.readFile(
-    new URL(`../../data/${CLEANED_DATASET_FILENAME}`, import.meta.url),
-    'utf8'
-  );
+test('the shared parser accepts every case and finding in the actual seed dataset', async (context) => {
+  const filename = new URL(`../../data/${CLEANED_DATASET_FILENAME}`, import.meta.url);
+  if (!(await requireLocalData(context, [filename]))) return;
+  const text = await fs.readFile(filename, 'utf8');
   const parsed = parseCleaned5400Csv(text);
   assert.equal(parsed.cases.length, 5400);
   assert.equal(

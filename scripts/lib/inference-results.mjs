@@ -102,44 +102,6 @@ function parsePredictedBoxes(rawBoxList) {
   return { boxes, duplicateCount };
 }
 
-/** Parse JSONL run metadata lines and deduplicate by `run_id`. */
-export function parseInferenceRuns(rawText, options = {}) {
-  const modelFilter = options.modelName
-    ? String(options.modelName).trim()
-    : null;
-  const lines = rawText
-    .replace(/^\uFEFF/, '')
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-  const runs = new Map();
-
-  for (const line of lines) {
-    const obj = JSON.parse(line);
-    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
-      throw new Error('Each inference run must be an object');
-    }
-    const runId = String(obj.runId ?? obj.run_id ?? '').trim();
-    const modelName = String(obj.modelName ?? obj.model_name ?? '').trim();
-    if (!runId || !modelName) continue;
-    if (modelFilter && modelName !== modelFilter) continue;
-    const cfg = obj.configuration ?? obj.config ?? null;
-    const env = obj.environment ?? obj.env ?? cfg?.environment ?? null;
-    runs.set(runId, {
-      run_id: runId,
-      run_batch_id: String(obj.runBatchId ?? obj.run_batch_id ?? '').trim(),
-      model_name: modelName,
-      model_version: String(
-        obj.modelVersion ?? obj.model_version ?? ''
-      ).trim(),
-      configuration: cfg,
-      environment: env,
-    });
-  }
-
-  return [...runs.values()];
-}
-
 /** Validate, map, and deduplicate staging model inference rows against DB findings. */
 export function prepareInferenceResults(
   items,

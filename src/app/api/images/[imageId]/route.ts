@@ -2,15 +2,16 @@ import type { NextRequest } from 'next/server';
 import { getXrayImage } from '@/server/images/images.service';
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   ctx: RouteContext<'/api/images/[imageId]'>
 ) {
   const { imageId } = await ctx.params;
   if (!/^[A-Za-z0-9_-]+$/.test(imageId)) {
     return Response.json({ error: 'Invalid image ID' }, { status: 400 });
   }
+  const pixels = new URL(req.url).searchParams.get('pixels') === '1';
   try {
-    const image = await getXrayImage(imageId);
+    const image = await getXrayImage(imageId, { pixels });
     if (!image)
       return Response.json(
         { error: `Image ${imageId}.jpg not found` },
@@ -20,7 +21,9 @@ export async function GET(
     return new Response(image.data, {
       headers: {
         'Content-Type': 'image/jpeg',
-        'Cache-Control': 'public, max-age=31536000, immutable',
+        'Cache-Control': pixels
+          ? 'private, max-age=300'
+          : 'public, max-age=31536000, immutable',
       },
     });
   } catch (error) {

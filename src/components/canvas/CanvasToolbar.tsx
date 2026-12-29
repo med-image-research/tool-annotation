@@ -18,6 +18,7 @@ import {
 import type { CanvasTool } from '@/lib/canvas/types';
 import { ImageAdjustments } from './ImageAdjustments';
 import { useToolbarNavigation } from '@/hooks/ui/useToolbarNavigation';
+import type { ImageLevelsControls } from '@/lib/types/images';
 
 interface CanvasToolbarProps {
   readOnly?: boolean;
@@ -31,6 +32,7 @@ interface CanvasToolbarProps {
   invertImage: boolean;
   brightness: number;
   contrast: number;
+  levels: ImageLevelsControls;
   onToolChange: (t: CanvasTool) => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
@@ -55,6 +57,7 @@ export function CanvasToolbar({
   invertImage,
   brightness,
   contrast,
+  levels,
   onToolChange,
   onZoomIn,
   onZoomOut,
@@ -182,6 +185,7 @@ export function CanvasToolbar({
             invertImage={invertImage}
             brightness={brightness}
             contrast={contrast}
+            levels={levels}
             onToggleLabels={onToggleLabels}
             onToggleInvert={onToggleInvert}
             onBrightnessChange={onBrightnessChange}

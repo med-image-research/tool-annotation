@@ -2,6 +2,20 @@ import 'server-only';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
+export async function readRemoteXray(
+  url: string
+): Promise<Uint8Array<ArrayBuffer> | null> {
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(15000),
+    cache: 'no-store',
+  });
+  if (response.status === 404) return null;
+  if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) {
+    throw new Error('Image source request failed');
+  }
+  return new Uint8Array(await response.arrayBuffer());
+}
+
 export async function readLocalXray(
   imageId: string
 ): Promise<Uint8Array<ArrayBuffer> | null> {

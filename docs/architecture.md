@@ -20,6 +20,7 @@ src/domain/
 ├── annotations/    # Hình học bbox, kéo/resize, lịch sử khung
 ├── cases/          # Thống kê và điều kiện xác nhận ca
 ├── findings/       # Nhãn, patch, review, snapshot và consensus
+├── images/         # Histogram 8-bit, mức đen/trắng và LUT gamma
 └── inferences/     # Lọc model và quy tắc hiển thị gợi ý
 
 src/lib/
@@ -115,6 +116,8 @@ Client chỉ gọi API; không import database hoặc server service. Domain và
 
 `WorkstationPage` là Server Component dùng chung cho `/` và `/case/[imageId]`, có `Suspense` và kiểm tra session. Khi biết mã ca, danh sách và chi tiết được tải song song. Test ranh giới client lần theo import từ các entry có `'use client'`, phù hợp với cách Next.js phân chia Server/Client Components.
 
+Điều chỉnh ảnh chỉ áp dụng khi xem. UI có hai thanh độ sáng/tương phản 0–200% (mặc định 100%), cùng các nút Tự cân sáng, Âm bản và Đặt lại. Mức đen, mức trắng và gamma không có control riêng trên giao diện. `domain/images/levels.ts` tính histogram và LUT; `useImageLevels` quản lý mức ảnh và hủy tự cân sáng khi đổi ca, đặt lại hoặc chỉnh tay. Control dùng callback hủy riêng, không thay đổi mức ảnh để hủy request. Tự cân sáng chọn mức trắng ở ngưỡng 99,25% với quy tắc searchsorted phải, giữ mức đen 0 và gamma 1. `XrayImage.tsx` chịu trách nhiệm dựng ảnh và SVG filter sRGB; `XrayCanvas` ghép ảnh, toolbar và overlay. LUT áp dụng riêng lên ảnh, giữ nguyên overlay và file gốc. Chế độ `/api/images/[imageId]?pixels=1` trả byte ảnh qua repository để trình duyệt đọc histogram khi CDN không bật CORS; tải ảnh thông thường vẫn có thể redirect sang CDN.
+
 API danh sách ca, chi tiết ca và export yêu cầu session trước khi đọc dữ liệu. Ảnh được phục vụ qua service/repository riêng; lỗi file thật trả 500, chỉ file không tồn tại mới trả 404.
 
 `finding-updates.ts` dùng chung cho cập nhật optimistic, lưu local và cập nhật của reviewer trong PostgreSQL. `review-snapshots.ts` tạo snapshot cho cả đánh giá từng finding và xác nhận cả ca. Service dùng cùng quy tắc này trước khi ghi, để các cách lưu không tự triển khai nghiệp vụ khác nhau.
@@ -127,9 +130,13 @@ Danh sách reviewer dùng `reviewer-cases.repository.ts`: gom review theo user t
 
 Thống kê tổng dùng `'use cache'` của Next.js: revalidate sau 10 giây, expire sau 60 giây; API ghi thành công làm hết hạn tag thống kê. Chi tiết ca và review riêng của bác sĩ không nằm trong shared server cache. Client dùng chung query options cho đọc/prefetch, prefetch ở mức ưu tiên thấp và tái sử dụng cache trong phiên.
 
-PostgreSQL là nơi lưu dùng chung khi triển khai. JSON local phù hợp một Node process; không dùng làm storage trên Vercel. Migration database chạy riêng, không tự động chạy khi deploy.
+PostgreSQL là nơi lưu dùng chung khi triển khai. JSON local phù hợp một Node process; không dùng làm storage trên Vercel. Toàn bộ `data/` là dữ liệu local, được bỏ qua bởi Git; người chạy local/import tự cung cấp file nguồn. Test tích hợp dữ liệu thật báo skip khi thiếu file, còn test dùng fixture vẫn chạy trong checkout không có `data/`. Migration database chạy riêng, không tự động chạy khi deploy.
 
 `src/shared/cleaned-dataset.mjs` và `abnormality.mjs` là nguồn parser/chuẩn hóa nhãn dùng chung cho local storage và CLI. Script seed chỉ chèn bản ghi còn thiếu; không drop bảng hoặc ghi đè nhãn, bbox, nhận xét và thống kê đã lưu. Schema cũ cần migration riêng trước khi nạp.
+
+Lệnh import model dùng `scripts/lib/inference-sync-options.mjs` để phân tích tham số CLI. `inference-sources.mjs` quản lý đường dẫn và đọc staging gốc cùng file `_orientation.json` riêng cho từng model. `inference-source-preparation.mjs` chọn nguồn orientation, lọc phạm vi ca và kiểm tra số lượng; `inference-results.mjs` chuẩn hóa và đối chiếu finding. Hai module chuẩn bị này là hàm thuần, không đọc file hoặc database. Ảnh có trong file orientation dùng toàn bộ kết quả orientation; những ảnh khác dùng staging gốc. Hai file nguồn không bị sửa khi import. Batch và phiên bản được kiểm tra trực tiếp từ bản ghi, không dùng file metadata `inference_runs`. Tất cả nguồn được kiểm tra trước khi `inference-import.repository.mjs` thay thế dự đoán của model trong PostgreSQL bằng transaction. Staging gốc giữ dữ liệu cũ; bảng database chỉ lưu kết quả được chọn để hiển thị.
+
+Repository đọc `cases` và `reference_findings` trong cùng snapshot chỉ đọc. Loader nhận tập `caseImageIds` từ bảng `cases` để loại kết quả của ca không còn tồn tại, có thống kê riêng. Không suy ra ca bị xóa chỉ vì thiếu reference finding; ID/nội dung không khớp hoặc finding bình thường trong ca đang còn vẫn chặn import. `--dry-run` thực hiện đầy đủ bước chuẩn bị rồi in thống kê, bỏ qua cả cleanup lẫn ghi dự đoán. Test trong `tests/architecture/import-boundaries.test.mjs` bảo vệ ranh giới giữa CLI, quy tắc dữ liệu và IO.
 
 Adjudicator dùng lại `XrayCanvas`, `FindingsPanel`, `FindingCard` và các control qua chế độ `readOnly`; thao tác xem, vẽ và duyệt không có canvas riêng. `ModelVisibilityControls` đặt các lớp khung ở bên phải. Bật/tắt khung bác sĩ độc lập với từng model. Ẩn toàn bộ vẫn giữ lựa chọn từng lớp. Đổi reviewer giữ nguyên lựa chọn, còn bắt đầu vẽ hoặc áp dụng gợi ý sẽ bật lại khung bác sĩ. `AdjudicationPanel` điều phối chọn reviewer và chấp nhận. Endpoint `/api/findings/[id]/adjudicate` nhận action accept/reject, reviewerId, reviewUpdatedAt và danh sách `peers` gồm định danh và phiên bản của các bác sĩ cùng ý kiến. Server tự nhóm lại các snapshot đã lưu, kiểm tra quyền và trả 409 nếu nhóm hoặc phiên bản đã thay đổi. Snapshot gốc của reviewer được giữ nguyên. Các service ghi annotation/xác nhận ca từ chối role adjudicator.
 

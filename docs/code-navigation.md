@@ -9,11 +9,13 @@
 | Đăng nhập và role | `src/components/auth` → `src/client/auth.api.ts` → `src/app/api/auth` → `src/server/auth/auth.service.ts` → `persistence/doctors.repository.ts` |
 | Danh sách ca, bộ lọc, tiến độ | `src/components/sidebar/CaseSidebar.tsx`, `CaseListItem.tsx` → `src/hooks/queries/useCasesQueries.ts` → `src/server/cases/cases.service.ts` → `persistence/reviewer-cases.repository.ts` hoặc `cases.repository.ts` |
 | Vẽ, kéo, resize bbox | `src/components/canvas/XrayCanvas.tsx` → `src/hooks/canvas`, `src/hooks/workstation/useWorkstationBoxActions.ts` → `src/domain/annotations` |
+| Tự cân sáng, độ sáng và tương phản | `ImageAdjustments.tsx`, `EnhancePopover.tsx` → `src/hooks/canvas/useImageLevels.ts` → `src/domain/images/levels.ts`; `XrayImage.tsx` dựng ảnh và SVG filter; đọc pixel qua `src/client/images.api.ts` → `/api/images/[imageId]?pixels=1` |
 | Lưu finding | `src/hooks/queries/useFindingMutations.ts` → `src/client/findings.api.ts` → `src/app/api/findings/[id]/route.ts` → `src/server/findings/findings.service.ts` |
 | Hoàn tất ca | `src/hooks/workstation/useWorkstationReviewActions.ts` → `src/app/api/cases/[imageId]/verify/route.ts` → `src/server/cases/case-verification.service.ts` |
 | Preview và duyệt reviewer | `src/components/findings/AdjudicationPanel.tsx`, `ReviewOpinionCard.tsx` → `src/domain/findings/adjudication-preview.ts`, `review-comparison.ts`, `adjudication.ts` → `src/server/findings/adjudication.service.ts` |
 | Đồng bộ sau khi ghi | `src/hooks/queries/finding-cache.ts`, `useFindingMutations.ts` → `src/server/cases/persistence/case-summaries.repository.ts` |
 | Schema và chuyển đổi dữ liệu | `src/db/schema.ts`, `sql/schema.sql`, `sql/migrations` → `src/server/persistence/postgres/mappers.ts`; lệnh DB ở `package.json` |
+| Import gợi ý model và ảnh đã chỉnh hướng | `scripts/sync-inference-sources.mjs` → `scripts/lib/inference-sync-options.mjs` (CLI), `inference-sources.mjs` (đọc file) → `inference-source-preparation.mjs`, `inference-results.mjs` (quy tắc dữ liệu) → `inference-import.repository.mjs` (SQL); test ở `tests/imports` |
 
 ## Quy tắc cần kiểm chứng khi thay đổi
 

@@ -22,6 +22,8 @@ pnpm dev
 
 Mở **[localhost:3000](http://localhost:3000)**. Dữ liệu gốc nằm trong `data/vix-ray_cleaned_5400.csv`; khi chưa có `DATABASE_URL`, thay đổi được lưu vào các file `data/*-store.json`.
 
+Dữ liệu trong `data/` được giữ riêng trên máy và không nằm trong Git. Sau khi clone, tự cung cấp `data/vix-ray_cleaned_5400.csv` cùng các file staging/orientation nếu cần chạy local hoặc import. Bản triển khai dùng PostgreSQL cần cấu hình `DATABASE_URL` và nguồn ảnh. Test tích hợp dữ liệu thật chỉ chạy khi đủ file local; unit test vẫn chạy trên CI không có `data/`.
+
 ## Sử dụng
 
 1. Nhập **tên hoặc biệt danh**. Nếu tên đã tồn tại, chọn **Tiếp tục** để mở lại đánh giá hoặc **Dùng tên khác** nếu trùng người.
@@ -32,6 +34,8 @@ Mở **[localhost:3000](http://localhost:3000)**. Dữ liệu gốc nằm trong 
 Sidebar hiển thị tiến độ riêng của tên đang đăng nhập: **Chưa làm / Đang làm / Hoàn tất**, số finding đã đánh giá và số khung bác sĩ đã lưu. Quyết định **Không đồng ý** cũng tính là đã đánh giá. Số khung AI không được dùng để tính tiến độ. Danh sách cập nhật sau khi lưu, khi quay lại cửa sổ và mỗi 30 giây; có nút cập nhật thủ công.
 
 Khung bác sĩ: **vàng cam, nét liền**. CURE: tím, nét đứt · MedGrounder: cyan, nét chấm · RadVLM: xanh lá, nét đôi.
+
+Mở **Điều chỉnh ảnh** trên thanh công cụ: bấm **Tự cân sáng**, rồi tinh chỉnh bằng hai thanh **Độ sáng** và **Tương phản** (0–200%, mặc định 100%). Có nút **Âm bản** và **Đặt lại** để trở về hiển thị ban đầu. Tự cân sáng chọn mức trắng từ histogram ảnh 8-bit, bỏ qua 0,75% điểm sáng nhất. Các điều chỉnh chỉ dùng khi xem, không ghi đè ảnh hoặc khung vẽ.
 
 > Đăng nhập bằng tên chỉ dùng để ghi nhận đóng góp, **không xác minh danh tính**. Tên giống nhau sau khi chuẩn hóa chữ hoa/thường và khoảng trắng dùng chung hồ sơ; hãy dùng biệt danh riêng nếu trùng người.
 
@@ -57,6 +61,10 @@ Quyền ghi được kiểm tra ở service/API: adjudicator dùng endpoint duy�
 | `pnpm db:sync`             | Nạp ca/finding còn thiếu từ CSV; giữ nguyên đánh giá đã có                                 |
 | `pnpm db:setup-adjudicator`| Đảm bảo cột duyệt đánh giá tồn tại và tạo/cập nhật tài khoản **admin** (`adjudicator`)     |
 | `pnpm db:sync-inferences`  | Đồng bộ dự đoán của CURE, MedGrounder, RadVLM từ `data/` (hỗ trợ `-- --model <ModelName>`) |
+
+Import giữ nguyên các file `model_inferences_staging_*.json` gốc. Với mỗi model, ảnh có trong `model_inferences_staging_*_orientation.json` được lấy toàn bộ kết quả từ file orientation; các ảnh còn lại dùng staging gốc. Mỗi finding chỉ nhập một kết quả cho mỗi model. Import kiểm tra finding, batch và phiên bản trực tiếp từ dữ liệu staging, không cần file `inference_runs_*.jsonl`.
+
+Chỉ nhập kết quả của các ca còn trong bảng `cases`; kết quả của ca đã xóa được bỏ qua và thống kê bằng `missingCaseRows`/`missingCaseImages`, không sửa staging hay tạo lại ca. Finding không khớp trong ca đang tồn tại vẫn làm import dừng trước khi ghi. Chạy `pnpm db:sync-inferences --dry-run` để kiểm tra với database hiện tại mà không ghi dữ liệu.
 
 `pnpm db:reset-reviews` chỉ xem trước phạm vi xóa. Thêm `-- --apply` để sao lưu review/finding/ca bị ảnh hưởng vào `.artifacts/db-backups/`, xóa review và khôi phục annotation gốc trong một transaction; giữ nguyên tên bác sĩ, ảnh và dự đoán AI.
 

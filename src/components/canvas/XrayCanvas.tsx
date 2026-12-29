@@ -8,8 +8,8 @@ import {
 } from '@/domain/inferences/overlay-visibility';
 import { useCanvasDragSession } from '@/hooks/canvas/useCanvasDragSession';
 import { useCanvasViewport } from '@/hooks/canvas/useCanvasViewport';
+import { useImageLevels } from '@/hooks/canvas/useImageLevels';
 import { DOCTOR_BOX_THEME } from '@/lib/canvas/themes';
-import { getXrayImageSrc } from '@/lib/images/urls';
 import type { AuthUser } from '@/lib/types/auth';
 import type { BoundingBox } from '@/lib/types/geometry';
 import type { ModelInference } from '@/lib/types/inferences';
@@ -23,6 +23,7 @@ import type { OverlayControls } from './ModelVisibilityControls';
 import { CanvasToolbar } from '@/components/canvas/CanvasToolbar';
 import { ShortcutHintBar } from '@/components/workstation/ShortcutHintBar';
 import { CanvasBoxesOverlay } from './CanvasBoxesOverlay';
+import { XrayImage } from './XrayImage';
 
 interface XrayCanvasProps {
   readOnly?: boolean;
@@ -96,6 +97,7 @@ export function XrayCanvas({
   const { selectedModels, showDoctorBoxes } = overlays;
   const containerRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
+  const levels = useImageLevels(imageId);
 
   const {
     naturalSize,
@@ -111,6 +113,14 @@ export function XrayCanvas({
     zoomAtPoint,
     eventToNorm,
   } = useCanvasViewport(imageId, containerRef, imgRef);
+
+  const handleAutoAdjust = async () => {
+    if (await levels.autoAdjust()) onResetEnhancements();
+  };
+  const handleResetEnhancements = () => {
+    levels.reset();
+    onResetEnhancements();
+  };
 
   const activeFinding =
     findings.find((f) => f.id === activeFindingId) ?? findings[0] ?? null;
@@ -259,6 +269,14 @@ export function XrayCanvas({
         invertImage={invertImage}
         brightness={brightness}
         contrast={contrast}
+        levels={{
+          modified: levels.modified,
+          autoPending: levels.autoPending,
+          autoError: levels.autoError,
+          autoDisabled: imageError || loadedImageId !== imageId,
+          onCancelAuto: levels.cancelAuto,
+          onAutoAdjust: handleAutoAdjust,
+        }}
         onToolChange={onToolChange}
         onZoomIn={() => zoomAtPoint(1.25)}
         onZoomOut={() => zoomAtPoint(1 / 1.25)}
@@ -268,7 +286,7 @@ export function XrayCanvas({
         onToggleInvert={onToggleInvert}
         onBrightnessChange={onBrightnessChange}
         onContrastChange={onContrastChange}
-        onResetEnhancements={onResetEnhancements}
+        onResetEnhancements={handleResetEnhancements}
       />
 
       <div
@@ -308,22 +326,15 @@ export function XrayCanvas({
             }}
             className="absolute top-0 left-0 will-change-transform"
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              ref={imgRef}
-              key={imageId}
-              fetchPriority="high"
-              loading="eager"
-              decoding="async"
-              src={getXrayImageSrc(imageId)}
-              alt={`Ảnh X-quang ${imageId}`}
-              draggable={false}
-              onLoad={(e) => handleImageReady(e.currentTarget)}
+            <XrayImage
+              imageId={imageId}
+              imageRef={imgRef}
+              levels={levels.value}
+              brightness={brightness}
+              contrast={contrast}
+              invertImage={invertImage}
+              onLoad={handleImageReady}
               onError={() => setImageError(true)}
-              style={{
-                filter: `brightness(${brightness}%) contrast(${contrast}%) invert(${invertImage ? 1 : 0})`,
-              }}
-              className="w-full h-full block pointer-events-none select-none"
             />
 
             {effectiveTool === 'draw' &&
